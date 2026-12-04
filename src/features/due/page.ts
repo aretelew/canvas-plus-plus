@@ -89,7 +89,8 @@ export async function syncTimeUntilDue(): Promise<void> {
       const time = day.closest('time');
       if (time && !labelled(day)) add(day, new Date(time.dateTime));
     }
-    // asked for only once a module item shows its day
+    // labelled only once a module item shows its day (asked for as the page
+    // started, in start())
     const shown = [...content.querySelectorAll(MODULE_DATES)].some((date) =>
       date.textContent.trim(),
     );
@@ -112,6 +113,13 @@ export async function syncTimeUntilDue(): Promise<void> {
   const start = () => {
     const content = document.getElementById('content');
     if (!enabled || observer || !content) return;
+    // Canvas asks for the same dates as the page loads and writes the days
+    // once they come: asked for alongside it, the labels are ready with them
+    // instead of a request later
+    const items = content.querySelectorAll(MODULE_DATES);
+    if ([...items].some((date) => MODULE_ITEM.test(date.id))) {
+      moduleDues ??= loadModuleDues();
+    }
     observer = new MutationObserver(() => {
       decorate(content);
     });

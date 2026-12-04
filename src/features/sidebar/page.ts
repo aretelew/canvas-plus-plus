@@ -80,7 +80,14 @@ export async function syncSidebar(): Promise<void> {
     for (const kept of document.querySelectorAll(`.${KEEP}`)) {
       kept.classList.remove(KEEP);
     }
-    if (on) whenParsed(start);
+    if (!on) return;
+    // On the pages with Canvas's To Do (the dashboard, a course's home), what
+    // ours lists is asked for now, alongside the page's own requests, rather
+    // than once Canvas has drawn its list
+    if (/^\/(?:courses\/\d+\/?)?$/.test(location.pathname)) {
+      void todoData(pageCourse());
+    }
+    whenParsed(start);
   };
 
   // The dashboard's sidebar comes in a request after the page loads, and
@@ -128,12 +135,23 @@ async function replace(
   fill: Fill,
 ): Promise<void> {
   canvasList.before(section);
-  const course = /^\/courses\/(\d+)/.exec(location.pathname)?.[1];
-  const filled = await fill(section, canvasList, course);
+  const filled = await fill(section, canvasList, pageCourse());
   // turned off, or Canvas drew the sidebar again, while they loaded
   if (filled || !section.isConnected) return;
   section.remove();
   canvasList.classList.add(KEEP);
+}
+
+// the course whose page this is, if any
+function pageCourse(): string | undefined {
+  return /^\/courses\/(\d+)/.exec(location.pathname)?.[1];
+}
+
+// What our To Do lists: the work, and course labels only off a course's own
+// pages, where every row is that course's. Each request is made once per
+// page, so asking early (in apply) costs fillTodo nothing.
+function todoData(course: string | undefined) {
+  return Promise.all([loadWorks(), course ? undefined : courseLabels()]);
 }
 
 // Work to do, from the planner; none when it can't be loaded. A course's own
@@ -143,10 +161,7 @@ async function fillTodo(
   _canvasList: Element,
   course: string | undefined,
 ): Promise<boolean> {
-  const [works, labels] = await Promise.all([
-    loadWorks(),
-    course ? undefined : courseLabels(),
-  ]);
+  const [works, labels] = await todoData(course);
   if (!works) return false;
   addWork(section, todoGroups(works, new Date(), course), labels);
   const line = course && (await announcementsLine(course));
