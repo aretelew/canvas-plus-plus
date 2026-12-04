@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { syncThemeToPage } from './page';
-import { sunPlace, themeChoice } from './storage';
+import { sunPlace, themeChoice, themeSchedule } from './storage';
 
 const MIRROR_KEY = 'canvas++:theme';
 const theme = () => document.documentElement.dataset.cppTheme;
@@ -88,34 +88,68 @@ describe('syncThemeToPage', () => {
 });
 
 describe('matching the system', () => {
-  it('is dark only while the system is, and follows it live', async () => {
-    await themeChoice.setValue('system');
+  it('is on only while the system is dark, and follows it live', async () => {
+    await themeChoice.setValue('nord');
+    await themeSchedule.setValue('system');
     await syncThemeToPage();
     expect(theme()).toBeUndefined();
 
     setSystemDark(true);
-    expect(theme()).toBe('dark');
+    expect(theme()).toBe('nord');
 
     setSystemDark(false);
     expect(theme()).toBeUndefined();
   });
 
-  it('caches the choice, not the theme it gave', async () => {
-    await themeChoice.setValue('system');
+  it('caches the setting, not the theme it gave', async () => {
+    await themeChoice.setValue('nord');
+    await themeSchedule.setValue('system');
 
     await syncThemeToPage();
 
-    expect(localStorage.getItem(MIRROR_KEY)).toBe('system');
+    expect(localStorage.getItem(MIRROR_KEY)).toBe('nord:system');
   });
 
   it('checks the system as it is now on the first paint', () => {
-    localStorage.setItem(MIRROR_KEY, 'system');
+    localStorage.setItem(MIRROR_KEY, 'nord:system');
 
     void syncThemeToPage();
     expect(theme()).toBeUndefined();
 
     system.matches = true;
     void syncThemeToPage();
+    expect(theme()).toBe('nord');
+  });
+
+  it('follows a schedule changed while the page is open', async () => {
+    await themeChoice.setValue('ember');
+    await syncThemeToPage();
+    expect(theme()).toBe('ember');
+
+    await themeSchedule.setValue('system');
+    await vi.waitFor(() => {
+      expect(theme()).toBeUndefined();
+    });
+  });
+});
+
+describe('a choice saved before the schedule had its own setting', () => {
+  it("reads 'system' as the dark theme on the system's schedule", async () => {
+    await themeChoice.setValue('system');
+    await syncThemeToPage();
+    expect(theme()).toBeUndefined();
+
+    setSystemDark(true);
+    expect(theme()).toBe('dark');
+    expect(localStorage.getItem(MIRROR_KEY)).toBe('dark:system');
+  });
+
+  it('reads an old cached copy the same way', () => {
+    localStorage.setItem(MIRROR_KEY, 'system');
+    system.matches = true;
+
+    void syncThemeToPage();
+
     expect(theme()).toBe('dark');
   });
 });
@@ -137,15 +171,16 @@ describe('sunset to sunrise', () => {
     vi.useRealTimers();
   });
 
-  it('is dark only while the sun is down where the device is', async () => {
+  it('is on only while the sun is down where the device is', async () => {
     vi.setSystemTime(new Date('2026-06-21T23:00:00-05:00'));
     await sunPlace.setValue(chicago);
-    await themeChoice.setValue('sun');
+    await themeChoice.setValue('tokyo');
+    await themeSchedule.setValue('sun');
 
     await syncThemeToPage();
     await placeLoaded();
 
-    expect(theme()).toBe('dark');
+    expect(theme()).toBe('tokyo');
   });
 
   it('turns dark at sunset on a page left open', async () => {

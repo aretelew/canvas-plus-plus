@@ -22,7 +22,7 @@ const EXTENSION = resolve('.output/chrome-mv3-test');
 // The extension APIs called inside the popup (extension types aren't loaded
 // for tests).
 interface StorageArea {
-  get(key: string): Promise<Record<string, unknown>>;
+  get(keys: string | string[]): Promise<Record<string, unknown>>;
   clear(): Promise<void>;
 }
 declare const chrome: { storage: { sync: StorageArea; local: StorageArea } };
@@ -43,9 +43,11 @@ export const THEMES = [
   'poimandres',
 ] as const;
 
-// each theme's value in storage, and its switch in the popup: on the Themes
-// page, or on the Dark mode page that opens from it
-const THEME_PAGE = {
+// each theme's value in storage, and its swatch's name in the popup
+const THEME_NAMES = {
+  off: 'Off',
+  dark: 'Dark',
+  oled: 'OLED',
   ember: 'Ember',
   nord: 'Nord',
   rose: 'Rosé Pine',
@@ -56,21 +58,16 @@ const THEME_PAGE = {
   oxocarbon: 'Oxocarbon',
   poimandres: 'Poimandres',
 };
-const DARK_MODE_PAGE = {
-  dark: 'Dark',
-  oled: 'Dark (OLED)',
-  system: 'System',
-  sun: 'Sunset to sunrise',
-};
-const THEME_SWITCHES = { ...THEME_PAGE, ...DARK_MODE_PAGE };
-type ThemeValue = 'off' | keyof typeof THEME_SWITCHES;
+type ThemeValue = keyof typeof THEME_NAMES;
+// when the theme is on, stored apart from it
+type Schedule = 'always' | 'system' | 'sun';
 
 export const test = base.extend<
   {
     isolated: boolean;
     context: BrowserContext;
     page: Page;
-    setTheme: (theme: ThemeValue) => Promise<void>;
+    setTheme: (theme: ThemeValue, schedule?: Schedule) => Promise<void>;
     setCardGrades: (on: boolean) => Promise<void>;
     setCardAssignments: (on: boolean) => Promise<void>;
     setHideLogo: (on: boolean) => Promise<void>;
@@ -126,7 +123,7 @@ export const test = base.extend<
   },
 
   setTheme: async ({ context }, use) => {
-    await use((theme) => setTheme(context, theme));
+    await use((theme, schedule) => setTheme(context, theme, schedule));
   },
 
   setCardGrades: async ({ context }, use) => {
@@ -149,37 +146,37 @@ export const test = base.extend<
 
   setHideLogo: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Dashboard', 'Hide school logo', 'hideLogo', on),
+      setSwitch(context, 'Clean up', 'Hide school logo', 'hideLogo', on),
     );
   },
 
   setHideFooter: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Dashboard', 'Hide footer', 'hideFooter', on),
+      setSwitch(context, 'Clean up', 'Hide footer', 'hideFooter', on),
     );
   },
 
   setHideSensus: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Courses', 'Hide SensusAccess', 'hideSensus', on),
+      setSwitch(context, 'Clean up', 'Hide SensusAccess', 'hideSensus', on),
     );
   },
 
   setTimeUntilDue: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Courses', 'Time until due', 'timeUntilDue', on),
+      setSwitch(context, 'Due dates', 'Time until due', 'timeUntilDue', on),
     );
   },
 
   setGradeBreakdown: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Courses', 'Grade breakdown', 'gradeBreakdown', on),
+      setSwitch(context, 'Grades', 'Grade breakdown', 'gradeBreakdown', on),
     );
   },
 
   setTidyGradesTable: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Courses', 'Tidy grades table', 'tidyGradesTable', on),
+      setSwitch(context, 'Grades', 'Tidy grades table', 'tidyGradesTable', on),
     );
   },
 
@@ -187,7 +184,7 @@ export const test = base.extend<
     await use((on) =>
       setSwitch(
         context,
-        'Courses',
+        'Grades',
         'Highlight correct answers in quiz results',
         'quizAnswers',
         on,
@@ -197,20 +194,14 @@ export const test = base.extend<
 
   setTidySidebar: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(
-        context,
-        'Sidebars & search',
-        'Tidy To Do list',
-        'tidySidebar',
-        on,
-      ),
+      setSwitch(context, 'Navigation', 'Tidy To Do list', 'tidySidebar', on),
     );
   },
   setCourseNav: async ({ context }, use) => {
     await use((on) =>
       setSwitch(
         context,
-        'Sidebars & search',
+        'Navigation',
         'Courses in left sidebar',
         'courseNav',
         on,
@@ -221,13 +212,7 @@ export const test = base.extend<
   setQuickSearch: async ({ context }, use) => {
     // its label names the platform's shortcut
     await use((on) =>
-      setSwitch(
-        context,
-        'Sidebars & search',
-        /^Search with/,
-        'quickSearch',
-        on,
-      ),
+      setSwitch(context, 'Navigation', /^Search with/, 'quickSearch', on),
     );
   },
 });
@@ -284,33 +269,33 @@ function setSwitch(
   );
 }
 
-// Turns on one theme's switch, or all of them off, and waits until it's saved.
-function setTheme(context: BrowserContext, theme: ThemeValue): Promise<void> {
-  const themeSwitch = (popup: Page, name: string) =>
-    popup.getByRole('switch', { name, exact: true });
-  const openDarkMode = (popup: Page) =>
-    popup.getByRole('button', { name: 'Dark mode' }).click();
-  return setInPopup(
-    context,
-    ['Appearance', 'Themes'],
-    'theme',
-    theme,
-    () => Promise.resolve('off'),
-    async (popup) => {
-      if (theme !== 'off') {
-        if (!(theme in THEME_PAGE)) await openDarkMode(popup);
-        await themeSwitch(popup, THEME_SWITCHES[theme]).check();
-        return;
-      }
-      for (const name of Object.values(THEME_PAGE)) {
-        await themeSwitch(popup, name).uncheck();
-      }
-      await openDarkMode(popup);
-      for (const name of Object.values(DARK_MODE_PAGE)) {
-        await themeSwitch(popup, name).uncheck();
-      }
-    },
-  );
+// Picks a theme's swatch, and when it's on, and waits until both are saved.
+async function setTheme(
+  context: BrowserContext,
+  theme: ThemeValue,
+  schedule: Schedule = 'always',
+): Promise<void> {
+  const popup = await openPopup(context);
+  // disabled until the setting has loaded
+  await popup
+    .getByRole('button', { name: THEME_NAMES[theme], exact: true })
+    .click();
+  if (theme !== 'off') {
+    await popup
+      .getByRole('combobox', { name: 'Turn on' })
+      .selectOption(schedule);
+  }
+  // see setInPopup
+  await expect
+    .poll(() =>
+      popup.evaluate(() => chrome.storage.sync.get(['theme', 'themeSchedule'])),
+    )
+    .toEqual(
+      theme === 'off'
+        ? expect.objectContaining({ theme })
+        : { theme, themeSchedule: schedule },
+    );
+  await popup.close();
 }
 
 // Opens the popup through `path`'s sections, changes a setting on the last, and
@@ -327,7 +312,7 @@ async function setInPopup<T extends string | boolean>(
 ): Promise<void> {
   const popup = await openPopup(context);
   for (const section of path) {
-    await popup.getByRole('button', { name: section }).click();
+    await popup.getByRole('button', { name: section, exact: true }).click();
   }
   const unset = await shown(popup);
   await change(popup);

@@ -1,31 +1,29 @@
 // Opening the popup shows each switch as it already is: one that's on shows
-// up on, without sliding over from off while storage answers. Switches sit in
-// sections the main page opens, with a back arrow to return. The gear opens
-// the settings, and they open the sites. The main page sets the popup's
-// height; every other page keeps to it and scrolls if it needs to.
+// up on, without sliding over from off while storage answers. The sections
+// are listed down the side, and the one picked shows beside them, starting
+// with the themes; Settings, apart at the bottom of the list, shows there the
+// same way. The popup keeps one height throughout.
 
-import type { Locator } from '@playwright/test';
 import { expect, openPopup, test } from '../extension';
 
 // the extension's storage, read from the popup
 declare const chrome: {
   storage: {
-    sync: { get(keys: string[]): Promise<Record<string, unknown>> };
+    sync: {
+      get(keys: string[]): Promise<Record<string, unknown>>;
+      set(items: Record<string, unknown>): Promise<void>;
+    };
   };
 };
 
-// whether a page has more to scroll to than it shows
-const scrolls = (page: Locator) =>
-  page.evaluate((el) => el.scrollHeight > el.clientHeight);
-
-// whether a page's top and bottom edges are fading
-const edges = (page: Locator) =>
-  page.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return ['--fade-top', '--fade-bottom'].map(
-      (fade) => style.getPropertyValue(fade) !== '0px',
-    );
-  });
+const SECTIONS = [
+  'Theme',
+  'Dashboard',
+  'Navigation',
+  'Due dates',
+  'Grades',
+  'Clean up',
+];
 
 test('a switch that is on opens without sliding', async ({
   context,
@@ -33,7 +31,7 @@ test('a switch that is on opens without sliding', async ({
 }) => {
   await setHideFooter(true);
   const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Dashboard' }).click();
+  await popup.getByRole('button', { name: 'Clean up' }).click();
   const toggle = popup.getByRole('switch', { name: 'Hide footer' });
   await expect(toggle).toBeChecked();
   // the slide is a CSS transition, and running ones show up as animations
@@ -43,185 +41,145 @@ test('a switch that is on opens without sliding', async ({
   await setHideFooter(false);
 });
 
-test('themes open on the one chosen', async ({ context, setTheme }) => {
-  await setTheme('system');
-  const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Appearance' }).click();
-  await popup.getByRole('button', { name: 'Themes' }).click();
-  await popup.getByRole('button', { name: 'Dark mode' }).click();
-  await expect(popup.getByRole('switch', { name: 'System' })).toBeChecked();
-  await expect(
-    popup.getByRole('switch', { name: 'Dark', exact: true }),
-  ).not.toBeChecked();
-  await popup.close();
-  await setTheme('off');
-});
-
-test('turning a theme on turns the others off, and off leaves none', async ({
+test('opens on the themes, the chosen one pressed with its schedule', async ({
   context,
   setTheme,
 }) => {
-  await setTheme('off');
+  await setTheme('nord', 'sun');
   const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Appearance' }).click();
-  await popup.getByRole('button', { name: 'Themes' }).click();
-  await popup.getByRole('button', { name: 'Dark mode' }).click();
-  const dark = popup.getByRole('switch', { name: 'Dark', exact: true });
-  const oled = popup.getByRole('switch', { name: 'Dark (OLED)' });
-  const system = popup.getByRole('switch', { name: 'System' });
-
-  await dark.check();
-  await oled.check();
-  await expect(dark).not.toBeChecked();
-  await expect(oled).toBeChecked();
-
-  await system.check();
-  await expect(oled).not.toBeChecked();
-
-  await system.uncheck();
-  await expect(dark).not.toBeChecked();
-  await expect(oled).not.toBeChecked();
-  await expect(system).not.toBeChecked();
-
-  // across pages too
-  await dark.check();
-  await popup.getByRole('button', { name: 'Back' }).click();
-  await popup.getByRole('switch', { name: 'Ember' }).check();
-  await popup.getByRole('button', { name: 'Dark mode' }).click();
-  await expect(dark).not.toBeChecked();
+  await expect(popup.getByRole('button', { name: 'Theme' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(
+    popup.getByRole('button', { name: 'Nord', pressed: true }),
+  ).toBeVisible();
+  await expect(popup.getByRole('button', { pressed: true })).toHaveCount(1);
+  await expect(popup.getByRole('combobox', { name: 'Turn on' })).toHaveValue(
+    'sun',
+  );
   await popup.close();
   await setTheme('off');
 });
 
-test('themes open from the appearance section, and back retraces them', async ({
+test('picking a theme keeps its schedule, and off leaves nothing to schedule', async ({
   context,
 }) => {
   const popup = await openPopup(context);
-  const back = popup.getByRole('button', { name: 'Back' });
-  const appearance = popup.getByRole('button', { name: 'Appearance' });
-  const themes = popup.getByRole('button', { name: 'Themes' });
-  const darkMode = popup.getByRole('button', { name: 'Dark mode' });
-  const system = popup.getByRole('switch', { name: 'System' });
-  await expect(themes).toBeHidden();
-  await appearance.click();
-  await themes.click();
-  await expect(themes).toBeHidden();
-  await expect(popup.getByRole('switch', { name: 'Ember' })).toBeVisible();
-  await expect(system).toBeHidden();
-  await darkMode.click();
-  await expect(system).toBeVisible();
+  const stored = () =>
+    popup.evaluate(() => chrome.storage.sync.get(['theme', 'themeSchedule']));
+  const schedule = popup.getByRole('combobox', { name: 'Turn on' });
+  await expect(schedule).toBeDisabled();
 
-  await back.click();
-  await expect(darkMode).toBeFocused();
-  await expect(system).toBeHidden();
-  await back.click();
-  await expect(themes).toBeFocused();
-  await back.click();
-  await expect(appearance).toBeFocused();
+  await popup.getByRole('button', { name: 'Ember' }).click();
+  await schedule.selectOption('system');
+  await popup.getByRole('button', { name: 'Dracula' }).click();
+  await expect(
+    popup.getByRole('button', { name: 'Ember', pressed: true }),
+  ).toBeHidden();
+  await expect
+    .poll(stored)
+    .toEqual({ theme: 'dracula', themeSchedule: 'system' });
+
+  await popup.getByRole('button', { name: 'Off', exact: true }).click();
+  await expect(schedule).toBeDisabled();
+  await expect.poll(stored).toMatchObject({ theme: 'off' });
   await popup.close();
 });
 
-test('the back arrow returns to the sections, focused where it left', async ({
+test('shows a choice an older version saved as the theme and schedule it meant', async ({
   context,
 }) => {
   const popup = await openPopup(context);
-  const back = popup.getByRole('button', { name: 'Back' });
-  await expect(back).toBeHidden();
+  await popup.evaluate(() => chrome.storage.sync.set({ theme: 'system' }));
+  await popup.reload();
+  await expect(
+    popup.getByRole('button', { name: 'Dark', exact: true, pressed: true }),
+  ).toBeVisible();
+  await expect(popup.getByRole('combobox', { name: 'Turn on' })).toHaveValue(
+    'system',
+  );
+
+  // and saves it that way once anything changes
+  await popup.getByRole('button', { name: 'Nord' }).click();
+  await expect
+    .poll(() =>
+      popup.evaluate(() => chrome.storage.sync.get(['theme', 'themeSchedule'])),
+    )
+    .toEqual({ theme: 'nord', themeSchedule: 'system' });
+  await popup.close();
+});
+
+test('each section shows its switches beside the list, marked current', async ({
+  context,
+}) => {
+  const popup = await openPopup(context);
+  const grades = popup.getByRole('button', { name: 'Grades', exact: true });
+  await grades.click();
+  await expect(grades).toHaveAttribute('aria-current', 'page');
+  await expect(
+    popup.getByRole('switch', { name: 'Grade breakdown' }),
+  ).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'Nord' })).toBeHidden();
+  await expect(
+    popup.getByRole('button', { name: 'Theme' }),
+  ).not.toHaveAttribute('aria-current');
+
   await popup.getByRole('button', { name: 'Dashboard' }).click();
   await expect(
     popup.getByRole('switch', { name: 'Grades on cards' }),
   ).toBeVisible();
-  await expect(popup.getByRole('button', { name: 'Appearance' })).toBeHidden();
-  await back.click();
-  await expect(back).toBeHidden();
-  await expect(popup.getByRole('button', { name: 'Dashboard' })).toBeFocused();
-  // and again, into the same section
-  await popup.getByRole('button', { name: 'Dashboard' }).click();
-  await back.click();
-  await expect(popup.getByRole('button', { name: 'Dashboard' })).toBeFocused();
+  await expect(
+    popup.getByRole('switch', { name: 'Grade breakdown' }),
+  ).toBeHidden();
   await popup.close();
 });
 
-test('the popup keeps its height from page to page', async ({ context }) => {
+test('the popup keeps its height from section to section', async ({
+  context,
+}) => {
   const popup = await openPopup(context);
   const main = popup.locator('main');
   const height = await main.evaluate((el) => el.clientHeight);
-  const keepsHeight = async () => {
+  for (const title of SECTIONS) {
+    await popup.getByRole('button', { name: title, exact: true }).click();
     expect(await main.evaluate((el) => el.clientHeight)).toBe(height);
-  };
-  for (const title of [
-    'Appearance',
-    'Dashboard',
-    'Sidebars & search',
-    'Courses',
-  ]) {
-    await popup.getByRole('button', { name: title }).click();
-    await keepsHeight();
-    await popup.getByRole('button', { name: 'Back' }).click();
   }
-  await popup.getByRole('button', { name: 'Appearance' }).click();
-  await popup.getByRole('button', { name: 'Themes' }).click();
-  await keepsHeight();
-  await popup.getByRole('button', { name: 'Dark mode' }).click();
-  await keepsHeight();
   await popup.getByRole('button', { name: 'Settings', exact: true }).click();
-  await keepsHeight();
-  await popup.getByRole('button', { name: 'Sites' }).click();
-  await keepsHeight();
+  expect(await main.evaluate((el) => el.clientHeight)).toBe(height);
   await popup.close();
 });
 
-test('a page that fits stays put, with no fade', async ({ context }) => {
+test('every section fits without scrolling', async ({ context }) => {
   const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Dashboard' }).click();
-  const page = popup.locator('.scroll-fade:visible');
-  await expect.poll(() => edges(page)).toEqual([false, false]);
-  expect(await scrolls(page)).toBe(false);
+  for (const title of SECTIONS) {
+    await popup.getByRole('button', { name: title, exact: true }).click();
+    const shown = popup.locator('.scroll-fade');
+    expect(
+      await shown.evaluate((el) => el.scrollHeight > el.clientHeight),
+      title,
+    ).toBe(false);
+  }
   await popup.close();
 });
 
-test('a page taller than the main one scrolls, fading at an edge with more past it', async ({
+test('settings show beside the list like a section, sites and all', async ({
   context,
 }) => {
   const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Appearance' }).click();
-  await popup.getByRole('button', { name: 'Themes' }).click();
-  const page = popup.locator('.scroll-fade:visible');
-  expect(await scrolls(page)).toBe(true);
-  await expect.poll(() => edges(page)).toEqual([false, true]);
-
-  await page.evaluate((el) => {
-    el.scrollBy(0, 20);
+  const settings = popup.getByRole('button', {
+    name: 'Settings',
+    exact: true,
   });
-  await expect.poll(() => edges(page)).toEqual([true, true]);
-
-  const last = popup.getByText('Poimandres');
-  await last.scrollIntoViewIfNeeded();
-  await expect(last).toBeInViewport();
-  await expect.poll(() => edges(page)).toEqual([true, false]);
-  await popup.close();
-});
-
-test('the gear opens the settings, which open the sites, and back retraces them', async ({
-  context,
-}) => {
-  const popup = await openPopup(context);
-  const gear = popup.getByRole('button', { name: 'Settings', exact: true });
-  const back = popup.getByRole('button', { name: 'Back' });
-  const sites = popup.getByRole('button', { name: 'Sites' });
-  await gear.click();
-  await expect(gear).toBeHidden();
-  await expect(popup.getByRole('button', { name: 'Appearance' })).toBeHidden();
-
-  await sites.click();
+  await settings.click();
+  await expect(settings).toHaveAttribute('aria-current', 'page');
   await expect(popup.getByText('*.instructure.com')).toBeVisible();
   await expect(popup.getByText('Always on')).toBeVisible();
-  await expect(gear).toBeHidden();
+  await expect(popup.getByRole('button', { name: 'Nord' })).toBeHidden();
 
-  await back.click();
-  await expect(sites).toBeFocused();
-  await back.click();
-  await expect(gear).toBeFocused();
+  await popup.getByRole('button', { name: 'Grades', exact: true }).click();
+  await expect(settings).not.toHaveAttribute('aria-current');
+  await expect(popup.getByText('*.instructure.com')).toBeHidden();
   await popup.close();
 });
 
@@ -231,16 +189,22 @@ test('reset asks once more, then turns every feature back', async ({
   setTheme,
 }) => {
   await setHideFooter(true);
-  await setTheme('dark');
+  await setTheme('dark', 'sun');
   const popup = await openPopup(context);
   const stored = () =>
-    popup.evaluate(() => chrome.storage.sync.get(['hideFooter', 'theme']));
+    popup.evaluate(() =>
+      chrome.storage.sync.get(['hideFooter', 'theme', 'themeSchedule']),
+    );
   await popup.getByRole('button', { name: 'Settings', exact: true }).click();
 
   await popup.getByRole('button', { name: 'Reset', exact: true }).click();
   const confirm = popup.getByRole('button', { name: 'Confirm' });
   await expect(confirm).toBeVisible();
-  expect(await stored()).toEqual({ hideFooter: true, theme: 'dark' });
+  expect(await stored()).toEqual({
+    hideFooter: true,
+    theme: 'dark',
+    themeSchedule: 'sun',
+  });
 
   await confirm.click();
   await expect(popup.getByRole('button', { name: 'Done' })).toBeVisible();

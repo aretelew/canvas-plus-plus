@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the switch starts off', async ({ context }) => {
   const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Courses' }).click();
+  await popup.getByRole('button', { name: 'Due dates' }).click();
   await expect(
     popup.getByRole('switch', { name: 'Due date reminders' }),
   ).not.toBeChecked();
@@ -65,7 +65,7 @@ test('its hint shows from the info button, not the row', async ({
   context,
 }) => {
   const popup = await openPopup(context);
-  await popup.getByRole('button', { name: 'Courses' }).click();
+  await popup.getByRole('button', { name: 'Due dates' }).click();
   const hint = popup.getByRole('tooltip');
   // the row's label text, at its start
   await popup

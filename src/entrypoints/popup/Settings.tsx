@@ -1,61 +1,49 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { browser, storage } from '#imports';
-import { customDomains } from '@/features/domains/domains';
 import { External } from './icons';
-import { PageLink } from './PageLink';
+import { Pane } from './Pane';
 import { settings, switchedPermissions } from './sections';
 
 const REPO = 'https://github.com/aretelew/canvas-plus-plus';
 
-// The popup's settings page, opened by the gear: what's set once rather than
-// flipped often. Rows, like the popup's other pages.
-export function Settings({
-  sitesFocused,
-  onOpenSites,
-}: {
-  sitesFocused: boolean;
-  onOpenSites: () => void;
-}) {
+// The settings: what's set once rather than flipped often. `domains` are the
+// custom domains turned on, which the popup keeps current.
+export function Settings({ domains }: { domains: string[] }) {
   const { version } = browser.runtime.getManifest();
   return (
     <>
-      <PageLink label="Sites" focused={sitesFocused} onOpen={onOpenSites} />
-      <Reset />
-      <ExternalLink href={`${REPO}/issues/new`}>Report a problem</ExternalLink>
-      <ExternalLink href={`${REPO}/blob/main/PRIVACY.md`}>
-        Privacy policy
-      </ExternalLink>
-      <p className="px-4 py-2.5 text-sm text-base-content/70">
-        Version {version}
-      </p>
+      <Pane title="Sites" heading>
+        <Sites domains={domains} />
+      </Pane>
+      <Pane title="canvas++" heading>
+        <Reset />
+        <ExternalLink href={`${REPO}/issues/new`}>
+          Report a problem
+        </ExternalLink>
+        <ExternalLink href={`${REPO}/blob/main/PRIVACY.md`}>
+          Privacy policy
+        </ExternalLink>
+        <p className="flex min-h-10 items-center px-4 py-2 text-sm text-base-content/70">
+          Version {version}
+        </p>
+      </Pane>
     </>
   );
 }
 
 // Where canvas++ runs: everywhere Instructure hosts Canvas, and schools' own
 // Canvas domains the user turned it on for (from the popup's main page);
-// removing one takes back the permission.
-export function Sites() {
-  const [domains, setDomains] = useState<string[]>();
-
-  useEffect(() => {
-    const load = () => void customDomains().then(setDomains);
-    load();
-    browser.permissions.onAdded.addListener(load);
-    browser.permissions.onRemoved.addListener(load);
-    return () => {
-      browser.permissions.onAdded.removeListener(load);
-      browser.permissions.onRemoved.removeListener(load);
-    };
-  }, []);
-
+// removing one takes back the permission. The domains are read with the
+// current tab's site rather than here: loaded as the list opened, it would
+// show without them for a moment, then grow.
+function Sites({ domains }: { domains: string[] }) {
   return (
     <>
-      <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
+      <div className="flex min-h-10 items-center justify-between gap-4 px-4 py-2 text-sm">
         <span className="font-mono">*.instructure.com</span>
         <span className="text-base-content/70">Always on</span>
       </div>
-      {domains?.map((pattern) => {
+      {domains.map((pattern) => {
         const host = new URL(pattern).host;
         return (
           <ActionRow
@@ -71,7 +59,8 @@ export function Sites() {
           </ActionRow>
         );
       })}
-      <p className="px-4 py-2.5 text-sm text-base-content/70">
+      {/* two rows tall, so what follows still lines up with the side */}
+      <p className="flex min-h-20 items-center px-4 py-2 text-sm text-base-content/70">
         If your school's Canvas has its own domain, open it and enable canvas++
         from this popup.
       </p>
@@ -121,8 +110,8 @@ function Reset() {
 }
 
 // A row with a button at its end for taking something away: it fills the
-// end top to bottom, like the header's back arrow fills its corner, and turns
-// red on hover, or while it's `warning` that a second click will go ahead.
+// end top to bottom, like the header's appearance button fills its corner,
+// and turns red on hover, or while it's `warning` that a second click will go ahead.
 function ActionRow({
   children,
   action,
@@ -137,8 +126,8 @@ function ActionRow({
   onAction: () => void;
 }) {
   return (
-    <div className="flex justify-between gap-4 pl-4 text-sm">
-      <span className="min-w-0 py-2.5">{children}</span>
+    <div className="flex min-h-10 justify-between gap-4 pl-4 text-sm">
+      <span className="min-w-0 self-center py-2">{children}</span>
       <button
         type="button"
         className={`shrink-0 cursor-pointer px-4 hover:bg-base-200 hover:text-error ${warning ? 'text-error' : 'text-base-content/70'}`}
@@ -164,7 +153,7 @@ function ExternalLink({
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="group flex items-center justify-between px-4 py-2.5 text-sm hover:bg-base-200"
+      className="group flex min-h-10 items-center justify-between px-4 py-2 text-sm hover:bg-base-200"
     >
       {children}
       <External className="text-base-content/50 group-hover:text-base-content" />

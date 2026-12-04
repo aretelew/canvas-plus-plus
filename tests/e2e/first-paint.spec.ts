@@ -72,7 +72,7 @@ for (const theme of THEMES) {
 test('follows the system when set to match it', async ({ page, setTheme }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(URL);
-  await setTheme('system');
+  await setTheme('dark', 'system');
   await expect(page.locator('html')).toHaveAttribute('data-cpp-theme', 'dark');
 
   await page.reload();
@@ -96,7 +96,7 @@ test('is dark only while the sun is down where the background puts the device', 
   await expect.poll(sunPlace).toBeTruthy();
   const place = await sunPlace();
   await popup.close();
-  await setTheme('sun');
+  await setTheme('dark', 'sun');
 
   await page.goto(URL);
 

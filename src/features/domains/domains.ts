@@ -99,6 +99,17 @@ export function isCanvasTab(url: string): boolean {
   return isBuiltIn(url) && !new URL(url).hostname.startsWith('canvadocs');
 }
 
+/** The origins of the Canvas tabs open now, on Instructure's sites and the
+ * custom `domains`. */
+export async function openCanvasSites(domains: string[]): Promise<string[]> {
+  const tabs = await browser.tabs.query({ url: [BUILT_IN, ...domains] });
+  return tabs.flatMap(({ url }) =>
+    url !== undefined && (isCanvasTab(url) || !isBuiltIn(url))
+      ? [new URL(url).origin]
+      : [],
+  );
+}
+
 /**
  * Starts the extension on the Canvas tabs open as it's installed, which the
  * manifest's script only reaches once they're reloaded, so the search lists

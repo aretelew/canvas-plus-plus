@@ -1,5 +1,6 @@
 import { syncPageFlag } from '@/core/page-flag';
 import { syncCardAssignments } from '@/features/assignments/cards';
+import { noteVisit } from '@/features/domains/visited';
 import '@/features/assignments/assignments.css';
 import { syncTimeUntilDue } from '@/features/due/page';
 import '@/features/due/due.css';
@@ -57,5 +58,6 @@ export default defineContentScript({
     void syncSearch();
     void syncReminders();
     void syncQuizAnswers();
+    noteVisit();
   },
 });

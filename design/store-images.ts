@@ -120,28 +120,17 @@ async function popupShots(context: BrowserContext): Promise<Shots['popups']> {
   await popup.emulateMedia({ colorScheme: 'dark' });
   await popup.goto(`chrome-extension://${extensionId(EXTENSION)}/popup.html`);
   const shot = () => popup.locator('main').screenshot();
-  const open = (name: string) =>
-    popup.getByRole('button', { name, exact: true }).click();
-  const back = () => popup.getByRole('button', { name: 'Back' }).click();
   // onto the header's name, so nothing is highlighted
-  const rest = () => popup.mouse.move(144, 20);
+  const rest = () => popup.mouse.move(40, 20);
 
-  await popup.getByRole('button', { name: 'Appearance' }).waitFor();
-  await open('Dashboard');
-  await rest();
-  const features = await shot();
-  await back();
-  await open('Appearance');
-  await open('Themes');
   await popup
-    .getByRole('switch', { name: 'Deep Sea', checked: true })
+    .getByRole('button', { name: 'Deep Sea', pressed: true })
     .waitFor();
-  // the page scrolls, and the theme that's on is at the end of it
-  await popup.locator('[class*="overflow-y-auto"]:visible').evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
   await rest();
   const themes = await shot();
+  await popup.getByRole('button', { name: 'Grades', exact: true }).click();
+  await rest();
+  const features = await shot();
   await popup.close();
   return { features, themes };
 }

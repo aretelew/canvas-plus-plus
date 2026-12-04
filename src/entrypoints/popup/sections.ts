@@ -15,19 +15,17 @@ import { SHORTCUT } from '@/features/search/shortcut';
 import { quickSearch } from '@/features/search/storage';
 import { hideSensus } from '@/features/sensus/storage';
 import { tidySidebar } from '@/features/sidebar/storage';
-import { type ThemeChoice, themeChoice } from '@/features/themes/storage';
+import {
+  type Theme,
+  themeChoice,
+  themeSchedule,
+} from '@/features/themes/storage';
+import type { IconName } from './icons';
 
 export type Item<T> = WxtStorageItem<T, Record<string, unknown>>;
 
-// A switch: on while the setting is `on`, and switching it off sets `off`. A
-// setting with more values has a switch for each, so one turning on turns the
-// others off.
-export type SwitchRow<T> = {
-  label: string;
-  setting: Item<T>;
-  on: T;
-  off: T;
-};
+// A switch for a feature, on while its setting is.
+export type SwitchRow = { label: string; setting: Item<boolean> };
 
 // A switch for something the browser grants, on while it's granted: switching
 // it on asks the user for it, and off gives it back. The hint shows from an
@@ -38,74 +36,40 @@ export type PermissionRow = {
   hint?: string;
 };
 
-// A section in a row opens from there, as a page of its own.
-export type Row = SwitchRow<boolean | string> | PermissionRow | Section;
-export type Section = { title: string; rows: Row[] };
+export type Row = SwitchRow | PermissionRow;
 
-const switchRow = (
-  label: string,
-  setting: Item<boolean>,
-): SwitchRow<boolean> => ({ label, setting, on: true, off: false });
+// A section of switches, listed down the popup's side with its icon.
+export type Section = { title: string; icon: IconName; rows: Row[] };
 
-const themeRow = (label: string, on: ThemeChoice): SwitchRow<ThemeChoice> => ({
+const row = (label: string, setting: Item<boolean>): SwitchRow => ({
   label,
-  setting: themeChoice,
-  on,
-  off: 'off',
+  setting,
 });
 
-// The popup's main page lists these, grouped by the part of Canvas they change;
-// each opens to its switches.
+// The sections after the themes, grouped by the part of Canvas they change.
 export const sections: Section[] = [
   {
-    title: 'Appearance',
-    rows: [
-      {
-        title: 'Themes',
-        rows: [
-          {
-            title: 'Dark mode',
-            rows: [
-              themeRow('Dark', 'dark'),
-              themeRow('Dark (OLED)', 'oled'),
-              themeRow('System', 'system'),
-              themeRow('Sunset to sunrise', 'sun'),
-            ],
-          },
-          themeRow('Ember', 'ember'),
-          themeRow('Nord', 'nord'),
-          themeRow('Rosé Pine', 'rose'),
-          themeRow('Dracula', 'dracula'),
-          themeRow('Everforest', 'everforest'),
-          themeRow('Deep Sea', 'sea'),
-          themeRow('Tokyo Night', 'tokyo'),
-          themeRow('Oxocarbon', 'oxocarbon'),
-          themeRow('Poimandres', 'poimandres'),
-        ],
-      },
-    ],
-  },
-  {
     title: 'Dashboard',
+    icon: 'dashboard',
     rows: [
-      switchRow('Grades on cards', cardGrades),
-      switchRow('Assignments on cards', cardAssignments),
-      switchRow('Hide school logo', hideLogo),
-      switchRow('Hide footer', hideFooter),
+      row('Grades on cards', cardGrades),
+      row('Assignments on cards', cardAssignments),
     ],
   },
   {
-    title: 'Sidebars & search',
+    title: 'Navigation',
+    icon: 'navigation',
     rows: [
-      switchRow('Tidy To Do list', tidySidebar),
-      switchRow('Courses in left sidebar', courseNav),
-      switchRow(`Search with ${SHORTCUT}`, quickSearch),
+      row('Courses in left sidebar', courseNav),
+      row('Tidy To Do list', tidySidebar),
+      row(`Search with ${SHORTCUT}`, quickSearch),
     ],
   },
   {
-    title: 'Courses',
+    title: 'Due dates',
+    icon: 'due',
     rows: [
-      switchRow('Time until due', timeUntilDue),
+      row('Time until due', timeUntilDue),
       {
         label: 'Due date reminders',
         permission: PERMISSION,
@@ -113,27 +77,112 @@ export const sections: Section[] = [
         // away, which nothing here can see
         hint: "If none appear, allow your browser's notifications in system settings.",
       },
-      switchRow('Grade breakdown', gradeBreakdown),
-      switchRow('Tidy grades table', tidyGradesTable),
-      switchRow('Highlight correct answers in quiz results', quizAnswers),
-      switchRow('Hide SensusAccess', hideSensus),
+    ],
+  },
+  {
+    title: 'Grades',
+    icon: 'grades',
+    rows: [
+      row('Grade breakdown', gradeBreakdown),
+      row('Tidy grades table', tidyGradesTable),
+      row('Highlight correct answers in quiz results', quizAnswers),
+    ],
+  },
+  {
+    title: 'Clean up',
+    icon: 'cleanUp',
+    rows: [
+      row('Hide school logo', hideLogo),
+      row('Hide footer', hideFooter),
+      row('Hide SensusAccess', hideSensus),
     ],
   },
 ];
 
-const withOpened = (section: Section): Section[] => [
-  section,
-  ...section.rows.flatMap((row) => ('rows' in row ? withOpened(row) : [])),
+// Each theme's name and the colors its dot shows: its page and its links, as
+// features/themes/theme.css sets them (--cpp-bg, --cpp-link); keep the two in
+// step.
+export const themes: {
+  theme: Theme;
+  name: string;
+  bg: string;
+  accent: string;
+}[] = [
+  {
+    theme: 'dark',
+    name: 'Dark',
+    bg: '#15171c',
+    accent: '#8ab4ff',
+  },
+  {
+    theme: 'oled',
+    name: 'OLED',
+    bg: '#000000',
+    accent: '#8ab4ff',
+  },
+  {
+    theme: 'ember',
+    name: 'Ember',
+    bg: '#1b1714',
+    accent: '#f4a84e',
+  },
+  {
+    theme: 'nord',
+    name: 'Nord',
+    bg: '#2e3440',
+    accent: '#8fc7d6',
+  },
+  {
+    theme: 'rose',
+    name: 'Rosé Pine',
+    bg: '#191724',
+    accent: '#c4a7e7',
+  },
+  {
+    theme: 'dracula',
+    name: 'Dracula',
+    bg: '#282a36',
+    accent: '#ff92d0',
+  },
+  {
+    theme: 'everforest',
+    name: 'Everforest',
+    bg: '#2d353b',
+    accent: '#b4cd8c',
+  },
+  {
+    theme: 'sea',
+    name: 'Deep Sea',
+    bg: '#0f1f24',
+    accent: '#5fd0c5',
+  },
+  {
+    theme: 'tokyo',
+    name: 'Tokyo Night',
+    bg: '#1a1b26',
+    accent: '#7aa2f7',
+  },
+  {
+    theme: 'oxocarbon',
+    name: 'Oxocarbon',
+    bg: '#161616',
+    accent: '#ff7eb6',
+  },
+  {
+    theme: 'poimandres',
+    name: 'Poimandres',
+    bg: '#1b1e28',
+    accent: '#5de4c7',
+  },
 ];
 
-// Every section, the ones that open from another section included.
-export const pages = sections.flatMap(withOpened);
-
-const rows = pages.flatMap((page) => page.rows);
+const rows = sections.flatMap((section) => section.rows);
 
 // Every setting there is: a feature with no row here has nothing to set.
 export const settings = [
-  ...new Set(rows.flatMap((row) => ('setting' in row ? [row.setting] : []))),
+  themeChoice,
+  themeSchedule,
+  ...rows.flatMap((row) => ('setting' in row ? [row.setting] : [])),
 ];
 
 // The permissions switches turn on, which go back with the settings.
