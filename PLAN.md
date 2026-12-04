@@ -164,6 +164,19 @@ Off by default (popup switch in Courses). Canvas's sidebar on a course's Grades 
 - **Canvas's sidebar:** all of it under ours is hidden by CSS keyed on `:has(> .cpp-grades)`, so it's back if ours isn't there, with `!important` over the inline display Canvas's scripts show its buttons with. Its "NOT your official score" note is hidden only while ours has a total to put its Revert by. Colors are Canvas's text greys and link color, or the theme's tokens (`--cpp-muted`, `--cpp-border`, `--cpp-elevated` for the menu); the bar's track is the text color at 12%, which reads on any background and gets no role.
 - **Left alone:** courses that hide percentages from students (Canvas draws a different page, with no `#grades_summary`), and the rest of the page. A course with weighted grading periods lists its periods, read the same way; no recorded course has them.
 
+### Answers from earlier attempts (shelved)
+
+Shelved on 2026-12-03. Canvas now detects Canvas Quiz Loader on retakes and stops the quiz with an "Integrity Check Failed" screen until the extension is turned off (see research/chrome-web-store-2026-12.md). If canvas++ were flagged the same way, every user would be stopped at quizzes, including those who only use a theme. The design below is kept for reference.
+
+Off by default (popup switch in Courses, "Mark answers from earlier attempts"; the existing "Highlight correct answers in quiz results" stays separate). On a retake, each question the student has answered before shows how it went: choices known to be right get Canvas's green border, choices known to be wrong are dimmed with a red mark, and a line under the question gives the points ("Attempt 2: 1 / 2 pts"). Nothing is filled in or submitted, so the student still picks every answer. Canvas Quiz Loader (about 50k users) fills answers in. We only mark them for three reasons. It's less code. It doesn't depend on how Canvas's inputs take a value. And a classic quiz's log, which teachers can open, won't show 20 answers in one second. Filling could come later as an option under this switch if students ask for it.
+
+- **Only what Canvas showed:** answers come from the student's own attempts, as Canvas showed their results. If the teacher shows correct answers, the right choice is known even when the student missed it. If they show only right/wrong, a wrong pick is marked and the right choice stays unmarked. If they show nothing, there's nothing to mark.
+- **Kept on the device** in `storage.local` (`local:quizHistory`): per site and quiz, then per question, the choices known right, the choices known wrong, and the latest points and attempt number. Not `storage.sync` (8 KB per item) and never sent anywhere. Each new attempt adds to what's known, and the latest attempt's points replace the older ones. Choice ids that no longer exist after a teacher edits a question are ignored. Beyond 200 quizzes, the one seen longest ago is dropped, and Reset clears it all. The merge and the parsers are pure (`features/quizzes/history.ts`) and unit-tested.
+- **Classic Quizzes (phase 1):** Canvas renders results on the server. The quiz's own page shows the latest attempt, and each attempt has a page at `/courses/:c/quizzes/:q/history?version=N`, linked from `…/submission_versions`, which the quiz page already requests. A question is `.question#question_<id>`, and its id stays the same across attempts. Its answers are `.answer#answer_<id>`, with the classes `selected_answer`, `correct_answer` and `wrong_answer`, and the points are in `.user_points`. One parser reads both the page being viewed and fetched pages (through `DOMParser`). On the take page (`…/take`, and `…/take/questions/:id` for one question at a time), any attempt the store lacks is fetched once from the history pages, same-origin with the session. Pages for attempts don't change, so this happens only on a take page, with the switch on. The marks are attributes on answer rows (`data-cpp-prev="right|wrong"`), styled in `quizzes/history.css` with Canvas's own success and danger colors so themes recolor them. Multiple choice, true/false and multiple answers are marked per choice. Fill in the blank, numerical, dropdowns and matching get the note with the last answer and whether it counted. Formula questions (their numbers change each attempt) and essays (not auto-graded) get the points only.
+- **New Quizzes (phase 2):** results arrive as JSON from the quiz API host (`*.quiz-api-*-prod.instructure.com`), which the quiz-lti frame's app requests with a bearer token. `quiz_sessions/:id/session_items` lists each item's id, type (`choice`, `multi-answer`, `matching`…) and choices by UUID. `quiz_sessions/:id/results/:rid/session_item_results` gives, per item, the score, `scored_data.correct`, and per choice UUID `user_responded` and `result_score`. Because these are ids, not text, shuffled choices and reworded questions are fine. A small MAIN-world script in the quiz-lti frame copies those two responses as the app receives them and posts them to the content script, which checks the sender's origin and the data's shape. The script never reads or keeps the token. This means results are only learned when the student views them, which Canvas offers right after each submission. Asking the API for attempts never viewed on this device would mean using the app's token, so that's left out unless students ask. On the take page, the same copy of `session_items` gives the new attempt's items in order. They're matched to `[data-automation="sdk-item-wrapper"]` by position, and choices are matched by their text, only when exactly one choice has it, like `optionNamed` in `answers.ts`. If the inputs turn out to carry the choice UUID, that's used instead. Choice, true/false and multi-answer questions are marked per choice; every other type gets the note.
+- **To check before building:** the classic take page's input ids (`question_<qid>_answer_<aid>` is expected). Whether New Quizzes' app requests data with `fetch` or XHR. What `session_item_results` holds for a wrong answer, and whether it names the right choice when the teacher shows correct answers (the results page shows "Correct Answer:", so the data comes from somewhere). Each of these needs a fixture: a retake of a classic quiz and one of its history pages with a wrong answer, plus a New Quizzes result with a wrong answer and a New Quizzes retake in progress. None of the recorded courses has a quiz with attempts left, so the classic fixtures can come from a Canvas Lite course (see Testing). The New Quizzes ones may need a real course.
+- **Size:** the parser and marking go in the content script, an estimated 3 KB gzipped. The copy script loads only in quiz-lti frames.
+
 ### Hiding the school logo
 
 Off by default (popup switch). It hides the school's logo at the top of the global nav with `display: none` on `.ic-app-header__logomark-container`, so the nav's buttons move up into the logo's space, in the expanded and the collapsed nav alike. It also takes the logo's link out of the tab order and away from screen readers; the Dashboard button goes to the same place. The switch is `html[data-cpp-hide-logo]`, cached in the page's `localStorage` like the theme (`core/page-mirror.ts`) so the logo doesn't show for a moment on every page load. The theme's recolor pass only takes off the tags it sets, so switches like this one survive it.
@@ -203,6 +216,43 @@ Teachers write course content in Canvas's editor, which offers 22 colors (TinyMC
 - Firefox MV3 treats host permissions as user-grantable. Check that `*.instructure.com` is actually granted on install and that the popup handles it when it isn't.
 - Check `match_origin_as_fallback` and `registerContentScripts` support in current Firefox versions.
 
+## Backlog
+
+Taken from a reading of all 321 Canvas extensions on the Chrome Web Store on 2026-12-03 ([research/chrome-web-store-2026-12.md](research/chrome-web-store-2026-12.md); every idea, with who offers it, is in [the notes](research/chrome-web-store-2026-12-notes.md)). Best first within each group. Each would be its own off-by-default switch, or part of an existing one, and needs nothing beyond what Canvas gives the student.
+
+**Grades** (calculators are the most-copied features in the store, and the biggest ones were last updated in 2023–24):
+
+- **What do I need?** In the grade breakdown, type a goal (a letter or a percent) and see the average needed on the remaining work, or on the final if it's its own group. Respects drop rules and weights, which most competitors skip. This extends the next-letter hint.
+- **An estimate when the teacher hides the total,** worked out from group weights and scores and labelled as an estimate. Courses that hide percentages are left alone today.
+- **Pretend assignments:** add a row with a score to a group, fed into Canvas's own What-If.
+- **Class median and quartiles** from the score statistics Canvas shows when the teacher allows it, as a small bar in the tidy grades table.
+- **GPA** on the All Grades page: current courses filled in, credits typed once (`storage.sync`), 4.0/4.33/5.0 scales, using the existing letter scales.
+- **Blur grades until hover,** on cards, the sidebar, the Grades page and search results.
+
+**To Do sidebar** (Tasks for Canvas, 1M users, was folded into BetterCampus, and its reviewers want the simple version back):
+
+- **Weekly progress** per course, as one thin ring or bar in the card's color. No confetti or streaks.
+- **Your own tasks saved as Canvas planner notes** (`/api/v1/planner_notes`), so they show in the Canvas phone app and on other devices. Weekly repeats if the API allows.
+- **A Missing filter and a week range** (this week, next week).
+- **Unread announcements** as a group, marked read through Canvas.
+- **Preview on hover:** an assignment's description, fetched only when hovered.
+
+**Smaller:**
+
+- Dark mode on a schedule (set hours, or sunset to sunrise) next to System.
+- Course files in ⌘K search.
+- "Worth 12% of the grade" beside items due, from the group weights.
+- Due dates that moved since the last visit (old date struck through), and new assignments or grades, found by comparing with what was stored last time.
+- A button to copy the user's Canvas calendar feed, for Google, Apple or Outlook Calendar, so no .ics needs generating.
+- More to hide: Recent Feedback, unused course menu tabs, global nav items.
+- Collapse and expand all on Modules, Assignments and Grades; jump to the current week's module.
+- Tab icons tinted with the course color.
+- Share codes (a string to paste) in the planned theme editor, rather than a theme server.
+- A button to download a module's files through the browser's own downloads. Full course archives are a separate product (Canvas Course Downloader).
+- Before submitting, a line naming the file and the assignment it's going to.
+
+**Not doing:** anything on quiz pages (see the shelved section above), AI features, Notion/Gradescope/Google sync, timers, streaks, mascots, wallpapers, theme marketplaces, PDF annotation. They need a backend or an account, put canvas++ at risk of quiz-integrity checks, or don't fit the size budget and the minimal pitch.
+
 ## Testing
 
 - **Fixtures (built in milestone 3):** `npm run fixtures:record` signs in to your Canvas, discovers about 20 student pages and saves each as a HAR (every request and response, so the page replays offline with Canvas's own JS). Login cookies are stripped and a custom domain is rewritten to `fixture.instructure.com` so the content script runs on it. **They contain your name, grades and classmates' names, so they stay gitignored.** If we ever commit fixtures, scrub them first. agent-browser was tried for recording but loses the bodies of preloaded assets (Canvas's main bundle and fonts), so Playwright records.
@@ -212,7 +262,7 @@ Teachers write course content in Canvas's editor, which offers 22 colors (TinyMC
   3. **Live smoke test:** run against the real Canvas with a saved logged-in profile. Run it manually, not in CI.
 - **Unit tests (Vitest):** contrast math, settings schema migrations, `canvas-detect`.
 - **Quizzes get their own checklist:** classic quiz and New Quizzes. Every question type renders, answer choices are visible, and selected/correct states are distinguishable.
-- **Teacher pages:** later. Free-for-Teacher signups appear limited in 2026, so check canvaslms.com/try-canvas. The fallback is running open-source canvas-lms locally in Docker.
+- **Teacher pages:** later. Free-for-Teacher is now Canvas Lite, and its signup was open on 2026-12-03 (instructure.com/try-canvas; courses at canvaslite.instructure.com). It has Classic Quizzes. Free-for-Teacher didn't include New Quizzes, and nobody has checked whether Lite does. The fallback is running open-source canvas-lms locally in Docker.
 
 ## Milestones
 
