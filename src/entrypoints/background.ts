@@ -5,10 +5,12 @@ import {
   themeOpenTabs,
 } from '@/features/domains/domains';
 import { startReminders, syncReminders } from '@/features/reminders/background';
+import { syncSunPlace } from '@/features/themes/background';
 
 export default defineBackground(() => {
   if (import.meta.env.COMMAND === 'serve') reloadWhenDevServerReturns();
   startReminders();
+  void syncSunPlace();
   // Both browsers drop runtime registrations when the extension updates, and
   // checking on startup costs next to nothing.
   browser.runtime.onInstalled.addListener(({ reason }) => {

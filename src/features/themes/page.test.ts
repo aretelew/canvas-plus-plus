@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { syncThemeToPage } from './page';
-import { themeChoice } from './storage';
+import { sunPlace, themeChoice } from './storage';
 
 const MIRROR_KEY = 'canvas++:theme';
 const theme = () => document.documentElement.dataset.cppTheme;
@@ -14,6 +14,10 @@ const setSystemDark = (dark: boolean) => {
   system.dispatchEvent(new Event('change'));
 };
 vi.stubGlobal('matchMedia', () => system);
+
+// Tagging elements is recolor.ts's own business, and happy-dom can't run it
+// (its styles aren't iterable); these tests are about which theme is on.
+vi.mock('./recolor', () => ({ startRecolor: vi.fn(), stopRecolor: vi.fn() }));
 
 beforeEach(() => {
   fakeBrowser.reset();
@@ -113,5 +117,76 @@ describe('matching the system', () => {
     system.matches = true;
     void syncThemeToPage();
     expect(theme()).toBe('dark');
+  });
+});
+
+describe('sunset to sunrise', () => {
+  const chicago = { lat: 41.85, lon: -87.65 };
+  // Chicago's sunset on 2026-06-21 is about 8:29 PM CDT
+  const beforeSunset = new Date('2026-06-21T20:20:00-05:00');
+  // the page has the place once it's cached it
+  const placeLoaded = () =>
+    vi.waitFor(() => {
+      expect(localStorage.getItem('canvas++:sun-place')).toBe('41.85,-87.65');
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is dark only while the sun is down where the device is', async () => {
+    vi.setSystemTime(new Date('2026-06-21T23:00:00-05:00'));
+    await sunPlace.setValue(chicago);
+    await themeChoice.setValue('sun');
+
+    await syncThemeToPage();
+    await placeLoaded();
+
+    expect(theme()).toBe('dark');
+  });
+
+  it('turns dark at sunset on a page left open', async () => {
+    vi.setSystemTime(beforeSunset);
+    await sunPlace.setValue(chicago);
+    await themeChoice.setValue('sun');
+    await syncThemeToPage();
+    await placeLoaded();
+    expect(theme()).toBeUndefined();
+
+    vi.advanceTimersByTime(15 * 60_000);
+
+    expect(theme()).toBe('dark');
+  });
+
+  it('caches the place, and darkens the first paint from it', async () => {
+    vi.setSystemTime(new Date('2026-06-21T23:00:00-05:00'));
+    await sunPlace.setValue(chicago);
+    await themeChoice.setValue('sun');
+    await syncThemeToPage();
+    await placeLoaded();
+
+    delete document.documentElement.dataset.cppTheme;
+    void syncThemeToPage();
+
+    expect(theme()).toBe('dark');
+  });
+
+  it("stops following the sun once it's no longer the choice", async () => {
+    vi.setSystemTime(beforeSunset);
+    await sunPlace.setValue(chicago);
+    await themeChoice.setValue('sun');
+    await syncThemeToPage();
+    await placeLoaded();
+
+    await themeChoice.setValue('off');
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(MIRROR_KEY)).toBeNull();
+    });
+    vi.advanceTimersByTime(15 * 60_000);
+
+    expect(theme()).toBeUndefined();
   });
 });

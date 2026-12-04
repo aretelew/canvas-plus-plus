@@ -1,4 +1,5 @@
 import { readMirror, writeMirror } from '@/core/page-mirror';
+import { type Night, watchNight } from './night';
 import { startRecolor, stopRecolor } from './recolor';
 import {
   isThemeChoice,
@@ -20,13 +21,29 @@ const writtenByScript = window.frameElement?.hasAttribute('src') === false;
 
 export async function syncThemeToPage(): Promise<void> {
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-  let choice = mirroredChoice();
+  let choice: ThemeChoice = 'off';
+  // watched only while the choice is 'sun'
+  let night: Night | undefined;
   const apply = () => {
-    applyTheme(resolveTheme(choice, systemDark.matches));
+    applyTheme(
+      resolveTheme(choice, {
+        systemDark: systemDark.matches,
+        night: night?.isNight() ?? false,
+      }),
+    );
+  };
+  const choose = (next: ThemeChoice) => {
+    choice = next;
+    if (next === 'sun') {
+      night ??= watchNight(apply);
+    } else {
+      night?.stop();
+      night = undefined;
+    }
+    apply();
   };
   const update = (next: ThemeChoice) => {
-    choice = next;
-    apply();
+    choose(next);
     writeMirror(MIRROR_KEY, next === 'off' ? undefined : next);
   };
 
@@ -34,7 +51,7 @@ export async function syncThemeToPage(): Promise<void> {
   // document.open() (how TinyMCE writes its frame) replaces <html>, theme
   // attribute and all
   new MutationObserver(apply).observe(document, { childList: true });
-  apply();
+  choose(mirroredChoice());
   update(await themeChoice.getValue());
   themeChoice.watch(update);
 }

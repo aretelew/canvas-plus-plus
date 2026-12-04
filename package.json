@@ -19,6 +19,7 @@
     "test:browser": "CPP_TEST_BUILD=1 wxt build && playwright test",
     "fixtures:record": "node tests/record/record.ts",
     "images": "node design/render-images.ts",
+    "places": "node scripts/places.ts && prettier --write src/features/themes/places.ts",
     "postinstall": "wxt prepare",
     "store-images": "wxt build && node design/store-images.ts"
   },

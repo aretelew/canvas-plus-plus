@@ -69,6 +69,7 @@ export const sections: Section[] = [
               themeRow('Dark', 'dark'),
               themeRow('Dark (OLED)', 'oled'),
               themeRow('System', 'system'),
+              themeRow('Sunset to sunrise', 'sun'),
             ],
           },
           themeRow('Ember', 'ember'),

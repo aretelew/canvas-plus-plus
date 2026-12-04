@@ -6,8 +6,16 @@
 // itself is covered by src/features/themes/page.test.ts instead.
 
 import type { Page } from '@playwright/test';
-import { expect, test, THEMES } from '../extension';
+import { isSunDown, type Place } from '../../src/features/themes/sun.ts';
+import { expect, openPopup, test, THEMES } from '../extension';
 import { tokenColor } from '../tokens';
+
+// the extension's storage, read from the popup
+declare const chrome: {
+  storage: {
+    local: { get(key: string): Promise<{ sunPlace?: Place }> };
+  };
+};
 
 const URL = 'https://fixture.instructure.com/first-paint';
 
@@ -72,4 +80,30 @@ test('follows the system when set to match it', async ({ page, setTheme }) => {
 
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).not.toHaveAttribute('data-cpp-theme');
+});
+
+test('is dark only while the sun is down where the background puts the device', async ({
+  context,
+  page,
+  setTheme,
+}) => {
+  const popup = await openPopup(context);
+  // worked out from the time zone when the background started
+  const sunPlace = () =>
+    popup.evaluate(
+      async () => (await chrome.storage.local.get('sunPlace')).sunPlace,
+    );
+  await expect.poll(sunPlace).toBeTruthy();
+  const place = await sunPlace();
+  await popup.close();
+  await setTheme('sun');
+
+  await page.goto(URL);
+
+  const html = page.locator('html');
+  if (place && isSunDown(new Date(), place)) {
+    await expect(html).toHaveAttribute('data-cpp-theme', 'dark');
+  } else {
+    await expect(html).not.toHaveAttribute('data-cpp-theme');
+  }
 });

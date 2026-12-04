@@ -60,6 +60,7 @@ const DARK_MODE_PAGE = {
   dark: 'Dark',
   oled: 'Dark (OLED)',
   system: 'System',
+  sun: 'Sunset to sunrise',
 };
 const THEME_SWITCHES = { ...THEME_PAGE, ...DARK_MODE_PAGE };
 type ThemeValue = 'off' | keyof typeof THEME_SWITCHES;
