@@ -356,8 +356,12 @@
   }
   /* Canvas fades colors in and out of hover (rows, buttons, cards), and the color
    comes and goes with the pointer instead. Only what moves or fades away keeps
-   its transition, so trays still slide and modals still fade in. */
-  html[data-cpp-theme] *,
+   its transition, so trays still slide and modals still fade in. recolor.ts
+   marks each element it finds with a transition as it tags or probes it
+   (data-cpp-fade, never taken off), and our tags never fade: a rule for every
+   element would give each one transitions for the browser to check on every
+   style change (a fifth of the style work of hovering down Modules). */
+  html[data-cpp-theme] [data-cpp-fade],
   html[data-cpp-theme] ::before,
   html[data-cpp-theme] ::after {
     transition-property:

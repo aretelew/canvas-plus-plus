@@ -68,6 +68,9 @@ type Background = 'page' | 'elevated' | 'control' | 'highlight';
 
 let observer: MutationObserver | undefined;
 let queue: Element[] = [];
+// forgotten big containers, tagged again by themselves: what's inside them
+// that isn't tagged was queued on its own when it was added
+let containers: Element[] = [];
 // what was tagged while a stylesheet was still loading
 let early: Element[] = [];
 // stylesheet <link>s that failed to load, which never get a sheet
@@ -120,6 +123,7 @@ export function stopRecolor(): void {
   observer?.disconnect();
   observer = undefined;
   queue = [];
+  containers = [];
   early = [];
   for (const type of ['mouseover', 'focusin']) {
     document.removeEventListener(type, probeStates, { capture: true });
@@ -144,11 +148,19 @@ function sheetSettled({ target, type }: Event): void {
 }
 
 // A stylesheet <link> has no sheet until it has loaded, nor ever if it failed.
+// Checked on every flush, so from a live collection, which the browser keeps
+// until elements come or go, rather than a query over the whole page.
+const links = document.getElementsByTagName('link');
 function sheetsLoading(): boolean {
-  for (const link of document.querySelectorAll<HTMLLinkElement>(
-    'link[rel~="stylesheet"]:not([disabled])',
-  )) {
-    if (!link.sheet && !failed.has(link)) return true;
+  for (const link of links) {
+    if (
+      !link.sheet &&
+      !link.disabled &&
+      link.relList.contains('stylesheet') &&
+      !failed.has(link)
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -173,8 +185,11 @@ function recheck({ target }: Event): void {
   }
 }
 
-function enqueue(el: Element): void {
-  if (queue.push(el) === 1) requestAnimationFrame(flush);
+// el is tagged on the next frame, with everything inside it unless `deep` is
+// false
+function enqueue(el: Element, deep = true): void {
+  (deep ? queue : containers).push(el);
+  if (queue.length + containers.length === 1) requestAnimationFrame(flush);
 }
 
 // Whether an attribute change may have recolored el: any class change, or a
@@ -193,16 +208,21 @@ function changesColors(
 // The colors an inline style sets, from the style attribute's text. Canvas
 // recolors with inline styles too (the inbox's selected row gets a light blue
 // background, with no class to go with it), but most of its inline changes
-// move things (popover positions), and the custom properties and paused
-// transitions this file sets are inline as well: none of those recolor.
+// move things (popover positions), and the custom properties this file sets
+// are inline as well: none of those recolor.
 // (shorthands are read as their longhands: `border` as border-top-color, ...)
 const COLOR_PROPERTIES =
   /^(?:color|background-(?:color|image)|border-.*color|box-shadow|text-shadow|fill|stroke)$/;
 let scratch: HTMLElement | undefined;
 
+// Text that names none of those can't set one (most of Canvas's inline styles
+// are positions), and needs no parsing.
+const MAY_COLOR = /color|background|border|shadow|fill|stroke|\ball\b/i;
+
 function inlineColors(css: string | null): string {
+  if (!css || !MAY_COLOR.test(css)) return '';
   scratch ??= document.createElement('div');
-  scratch.style.cssText = css ?? '';
+  scratch.style.cssText = css;
   const { style } = scratch;
   return [...style]
     .filter((name) => COLOR_PROPERTIES.test(name))
@@ -215,18 +235,25 @@ function inlineColors(css: string | null): string {
 // time that don't recolor their insides (body's "webkit chrome", each module's
 // "completed" while Modules loads), and tagging those again costs a lot.
 function retag(el: Element, deep = isSmallComponent(el)): void {
-  const inside = deep ? [...el.querySelectorAll('*')] : [];
-  for (const inner of [el, ...inside]) {
+  for (const inner of deep ? [el, ...el.querySelectorAll('*')] : [el]) {
     resting.delete(inner);
     probed.mouseover.delete(inner);
     probed.focusin.delete(inner);
   }
-  enqueue(el);
+  enqueue(el, deep);
 }
 
-// The tags this file sets. Other data-cpp-* attributes are features' switches
-// on <html> (the theme's own, hiding the logo), which <html>'s tags come and go
-// beside.
+// Set on each element found with a transition, as it's tagged or probed, and
+// never taken off. theme.css keeps only movement in the transitions of what
+// carries it, so our tags (all colors) come and go without fading from
+// Canvas's light colors (a white flash). Set in the same writes as an
+// element's first tags, it keeps those from fading too; and it stops a color
+// fade already running, which jumps to its end.
+const FADE = 'data-cpp-fade';
+
+// The tags this file sets and takes off again. Other data-cpp-* attributes are
+// FADE, features' switches on <html> (the theme's own, hiding the logo), which
+// <html>'s tags come and go beside, and features' own marks (quiz answers).
 const TAGS = [
   'data-cpp-bg',
   'data-cpp-fg',
@@ -250,7 +277,9 @@ interface Tags {
 
 function flush(): void {
   const roots = queue;
+  const lone = containers;
   queue = [];
+  containers = [];
   if (!observer) return;
   // Canvas also uses its brand color for link and heading text
   brand ||= toRgb(
@@ -260,26 +289,44 @@ function flush(): void {
   );
   const elements = new Set<Element>();
   for (const root of roots) {
-    if (!root.isConnected) continue;
-    for (const el of [root, ...root.querySelectorAll('*')]) {
+    // a root inside one already walked (the parser adds each element as it
+    // goes, so most are) brought nothing new: its insides were walked with it
+    if (!root.isConnected || elements.has(root)) continue;
+    if (!resting.has(root)) elements.add(root);
+    for (const el of root.getElementsByTagName('*')) {
       if (!resting.has(el)) elements.add(el);
     }
   }
-  if (elements.size && sheetsLoading()) early.push(...roots);
-  // Old tags off (on forgotten elements), then all reads, then all writes:
-  // interleaving them would force a style recalculation per element, and every
-  // read sees Canvas's original colors. Transitions stay off throughout, or
-  // taking a tag off would start a fade to Canvas's light color.
-  withoutTransitions([...elements], () => {
-    for (const el of elements) untag(el);
-    const tagged = [...elements].map((el) => [el, classify(el)] as const);
-    for (const [el, tags] of tagged) apply(el, tags);
-  });
+  for (const el of lone) {
+    if (el.isConnected && !resting.has(el)) elements.add(el);
+  }
+  if (elements.size && sheetsLoading()) early.push(...roots, ...lone);
+  // Old tags off (on forgotten elements, and copies Canvas made of tagged
+  // ones), then all reads, then all writes: interleaving them would force a
+  // style recalculation per element, and every read sees Canvas's original
+  // colors. Marked as they're tagged (see FADE), they take their new tags
+  // without fading. One caught partway through a fade as it was read (a
+  // button Canvas just made active, on its way from the light color) was read
+  // partway, and so was what's inside it, which inherits its color and sits on
+  // its background: those are read again once marking has stopped the fade.
+  for (const el of elements) untag(el);
+  const read = [...elements].map((el) => [el, classify(el)] as const);
+  const fading = markTransitions([...elements]);
+  const tagged = read.map(
+    ([el, tags]) =>
+      [el, fading.some((f) => f.contains(el)) ? classify(el) : tags] as const,
+  );
+  for (const [el, tags] of tagged) apply(el, tags);
+  // the attribute and custom property writes above are ours and recolor
+  // nothing: dropped rather than each looked at by changesColors
+  observer.takeRecords();
 }
 
 function classify(el: Element): Tags {
   const style = getComputedStyle(el);
-  resting.set(el, style.backgroundColor);
+  // each read of a computed style builds its string again: read each once
+  const { backgroundColor, color, boxShadow } = style;
+  resting.set(el, backgroundColor);
   const attrs: Tags['attrs'] = {};
   const vars: Record<string, string> = {};
 
@@ -287,17 +334,17 @@ function classify(el: Element): Tags {
   const border = borderColor ? roleOf('border', borderColor) : null;
   if (border) attrs['data-cpp-border'] = border;
 
-  if (roleOf('bg', style.backgroundColor)) {
-    attrs['data-cpp-bg'] = background(el, style, border);
-  } else if (tints(style.backgroundColor) && el.closest(CONTENT)) {
+  if (roleOf('bg', backgroundColor)) {
+    attrs['data-cpp-bg'] = background(el, backgroundColor, boxShadow, border);
+  } else if (tints(backgroundColor) && el.closest(CONTENT)) {
     attrs['data-cpp-bg'] = 'tint';
-    vars['--cpp-tint'] = style.backgroundColor;
+    vars['--cpp-tint'] = backgroundColor;
   }
-  const fg = roleOf('fg', style.color, brand);
+  const fg = roleOf('fg', color, brand);
   if (fg === 'lift' || fg === 'lift-mid') {
     if (onDarkenedBackdrop(el)) {
       attrs['data-cpp-fg'] = fg;
-      vars['--cpp-fg'] = style.color;
+      vars['--cpp-fg'] = color;
     }
   } else if (fg) {
     attrs['data-cpp-fg'] = fg;
@@ -312,14 +359,21 @@ function classify(el: Element): Tags {
     // tag gives it, which it keeps following on hover.
     const fill = roleOf('fg', style.fill);
     if (fill === 'text' || fill === 'muted') {
-      attrs['data-cpp-fill'] = style.fill === style.color ? 'current' : fill;
+      attrs['data-cpp-fill'] = style.fill === color ? 'current' : fill;
     }
   }
 
-  const pseudos = [
-    ['before', getComputedStyle(el, '::before')],
-    ['after', getComputedStyle(el, '::after')],
-  ] as const;
+  const pseudos = (
+    drawsPseudos(el)
+      ? ([
+          ['before', getComputedStyle(el, '::before')],
+          ['after', getComputedStyle(el, '::after')],
+        ] as const)
+      : []
+  ).filter(([, layerStyle]) => {
+    const { content } = layerStyle;
+    return content !== 'none' && content !== 'normal';
+  });
 
   // icon-font glyphs drawn in ::before/::after (Canvas's
   // `.standalone-icon::before { color: #555 }`), which the element's fg tag
@@ -347,13 +401,13 @@ function classify(el: Element): Tags {
   if (gradients.length) attrs['data-cpp-gradient'] = gradients.join(' ');
 
   const emboss = [
-    shadowKind(style.boxShadow) === 'emboss' ? ['box'] : [],
+    shadowKind(boxShadow) === 'emboss' ? ['box'] : [],
     shadowKind(style.textShadow) === 'emboss' ? ['text'] : [],
   ].flat();
   if (emboss.length) attrs['data-cpp-emboss'] = emboss.join(' ');
 
   // solid black rings drawn with box-shadow (selected radio buttons)
-  const ring = recolorRing(style.boxShadow, 'var(--cpp-emphasis)');
+  const ring = recolorRing(boxShadow, 'var(--cpp-emphasis)');
   if (ring) {
     attrs['data-cpp-ring'] = '';
     vars['--cpp-ring'] = ring;
@@ -364,21 +418,40 @@ function classify(el: Element): Tags {
 
 function background(
   el: Element,
-  style: CSSStyleDeclaration,
+  backgroundColor: string,
+  boxShadow: string,
   border: Role | null,
 ): Background {
   // a control only stands out where Canvas made it: with a visible border, or
   // a shade other than what's behind it (not a white arrow on a white toolbar)
   if (inControl(el)) {
-    return (border && border !== 'hidden') ||
-      style.backgroundColor !== backdrop(el)
+    return (border && border !== 'hidden') || backgroundColor !== backdrop(el)
       ? 'control'
       : 'page';
   }
-  if (highlights(style.backgroundColor)) return 'highlight';
-  return shadowKind(style.boxShadow) === 'drop' && !el.matches(IN_FLOW)
+  if (highlights(backgroundColor)) return 'highlight';
+  return shadowKind(boxShadow) === 'drop' && !el.matches(IN_FLOW)
     ? 'elevated'
     : 'page';
+}
+
+// SVG elements never draw ::before/::after, nor do these (void elements and
+// ones never rendered), whatever content a stylesheet gives them.
+const NO_PSEUDOS = new Set([
+  'BR',
+  'WBR',
+  'HEAD',
+  'META',
+  'LINK',
+  'SCRIPT',
+  'STYLE',
+  'TITLE',
+  'NOSCRIPT',
+  'TEMPLATE',
+]);
+
+function drawsPseudos(el: Element): boolean {
+  return !(el instanceof SVGElement) && !NO_PSEUDOS.has(el.tagName);
 }
 
 // A pseudo-element's computed content: `none`/`normal` when it has none,
@@ -402,7 +475,8 @@ function untag(el: Element): void {
 // a button, a nav item, a list row: styles keyed to its state or class reach
 // inside it (`button:hover > span`, `.active a`)
 function isSmallComponent(el: Element): boolean {
-  return el.getElementsByTagName('*').length <= 50;
+  // counting only as far as the 51st, not the whole of a big one
+  return !el.getElementsByTagName('*').item(50);
 }
 
 function inControl(el: Element): boolean {
@@ -459,24 +533,24 @@ function probeStates(event: Event): void {
   }
   if (!candidates.size) return;
 
-  // Transitions stay off until the state tags are on: looking commits
-  // Canvas's color, which the state tag then replaces.
+  // Marked first (see FADE), so neither looking (our tag off and on again) nor
+  // the state tag going on fades, and a fade only a hover rule gives
+  // (`:hover { transition }`) stops where it ends, the color looked at.
   const elements = [...candidates.keys()];
-  withoutTransitions(elements, () => {
-    const now = canvasBackgrounds(elements);
-    elements.forEach((el, i) => {
-      const background = now[i] ?? '';
-      if (!roleOf('bg', background) || background === resting.get(el)) return;
-      el.setAttribute('data-cpp-state', inControl(el) ? 'control' : 'row');
-      const owner = candidates.get(el);
-      if (owner !== el) owner?.setAttribute('data-cpp-state-owner', '');
-    });
+  markTransitions(elements);
+  const now = canvasBackgrounds(elements);
+  elements.forEach((el, i) => {
+    const background = now[i] ?? '';
+    if (!roleOf('bg', background) || background === resting.get(el)) return;
+    el.setAttribute('data-cpp-state', inControl(el) ? 'control' : 'row');
+    const owner = candidates.get(el);
+    if (owner !== el) owner?.setAttribute('data-cpp-state-owner', '');
   });
 }
 
 // Canvas's backgrounds for the elements' current state, without our tags, read
-// in one pass. Transitions must be off, or this reports colors partway through
-// a fade.
+// in one pass. Those with transitions must be marked (see FADE), or this
+// reports colors partway through a fade.
 function canvasBackgrounds(elements: HTMLElement[]): string[] {
   const tags = elements.map((el) => el.getAttribute('data-cpp-bg'));
   for (const el of elements) el.removeAttribute('data-cpp-bg');
@@ -490,39 +564,44 @@ function canvasBackgrounds(elements: HTMLElement[]): string[] {
   return backgrounds;
 }
 
-// Changes our tags without Canvas's transitions animating the change: an
-// element that fades its background would otherwise fade from Canvas's light
-// color to ours (a white flash) whenever it's tagged or probed. The result is
-// committed before the transitions come back, or they would still start from
-// the last style the browser computed.
-function withoutTransitions(elements: Element[], change: () => void): void {
-  const animated = elements.flatMap((el) =>
-    (el instanceof HTMLElement || el instanceof SVGElement) &&
-    getComputedStyle(el)
-      .transitionDuration.split(',')
-      .some((duration) => parseFloat(duration) > 0)
-      ? [{ el, transition: el.style.transition }]
-      : [],
+// Marks those of the elements that have transitions (see FADE), all read,
+// then all written. Returns those it caught partway through fading one of the
+// colors classify() reads, which marking stops: what was read of them then is
+// partway.
+function markTransitions(elements: Element[]): Element[] {
+  const unmarked = elements.filter(
+    (el) => !el.hasAttribute(FADE) && animates(getComputedStyle(el)),
   );
-  for (const { el } of animated) el.style.transition = 'none';
-  change();
-  // all commits, then all restores: one style recalculation, not one each
-  for (const { el } of animated) {
-    void getComputedStyle(el).getPropertyValue('transition');
-  }
-  for (const { el, transition } of animated) el.style.transition = transition;
+  const fading = unmarked.filter((el) =>
+    el
+      .getAnimations()
+      .some(
+        (animation) =>
+          animation instanceof CSSTransition &&
+          COLOR_PROPERTIES.test(animation.transitionProperty),
+      ),
+  );
+  for (const el of unmarked) el.setAttribute(FADE, '');
+  return fading;
+}
+
+function animates(style: CSSStyleDeclaration): boolean {
+  const durations = style.transitionDuration;
+  return (
+    durations !== '0s' &&
+    durations.split(',').some((duration) => parseFloat(duration) > 0)
+  );
 }
 
 // The color of the first side that actually draws a border. Sides without one
 // still report a color (the text color, by default), which says nothing.
 function visibleBorderColor(style: CSSStyleDeclaration): string | null {
+  // most elements have none: one read says so for all four sides
+  if (style.borderWidth === '0px') return null;
   for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+    if (parseFloat(style[`border${side}Width`]) <= 0) continue;
     const lineStyle = style[`border${side}Style`];
-    if (
-      parseFloat(style[`border${side}Width`]) > 0 &&
-      lineStyle !== 'none' &&
-      lineStyle !== 'hidden'
-    ) {
+    if (lineStyle !== 'none' && lineStyle !== 'hidden') {
       return style[`border${side}Color`];
     }
   }

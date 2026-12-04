@@ -31,12 +31,30 @@ interface Rgba {
   a: number;
 }
 
-function parse(css: string): Rgba | null {
+// Pages repeat a handful of computed colors thousands of times, so what each
+// one says is worked out once. (Bounded, for pages that animate through
+// endless colors.) Undefined marks a miss, so `work` never returns it.
+function remembered<T extends object | string | null>(
+  work: (css: string) => T,
+): (css: string) => T {
+  const known = new Map<string, T>();
+  return (css) => {
+    let value = known.get(css);
+    if (value === undefined) {
+      if (known.size > 1000) known.clear();
+      value = work(css);
+      known.set(css, value);
+    }
+    return value;
+  };
+}
+
+const parse = remembered((css): Rgba | null => {
   const [r, g, b, a = 1] = (css.match(/[\d.]+/g) ?? []).map(Number);
   return r === undefined || g === undefined || b === undefined
     ? null
     : { r, g, b, a };
-}
+});
 
 /**
  * A CSS color as getComputedStyle reports it ("rgb(0, 48, 113)"), for
@@ -74,9 +92,23 @@ export function roleOf(
   css: string,
   brand?: string,
 ): Role | null {
+  if (channel === 'fg' && brand && css === brand) {
+    const color = parse(css);
+    return color && color.a >= 0.5 ? 'link' : null;
+  }
+  return neutralRoles[channel](css);
+}
+
+// what a color says on its own, without the page's brand
+const neutralRoles = {
+  bg: remembered((css) => neutralRole('bg', css)),
+  fg: remembered((css) => neutralRole('fg', css)),
+  border: remembered((css) => neutralRole('border', css)),
+} satisfies Record<Channel, (css: string) => Role | null>;
+
+function neutralRole(channel: Channel, css: string): Role | null {
   const color = parse(css);
   if (!color || color.a < 0.5) return null;
-  if (channel === 'fg' && brand && css === brand) return 'link';
   const l = luminance(color);
   if (!isNeutral(color)) {
     if (channel !== 'fg') return null;
