@@ -260,8 +260,8 @@ export function slides({ looks, regions, search, popups }: Shots): Image[] {
       headline: 'A switch for every feature',
       text: 'Search is on from the start. Everything else waits for you to turn it on.',
       art:
-        popup(popups.features, 370, 484, 200) +
-        popup(popups.themes, 370, 874, 300),
+        popup(popups.features, 430, 500, 96) +
+        popup(popups.themes, 430, 778, 372),
     }),
     {
       file: 'promo-tile.png',

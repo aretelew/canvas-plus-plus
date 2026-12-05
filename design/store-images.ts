@@ -128,7 +128,7 @@ async function popupShots(context: BrowserContext): Promise<Shots['popups']> {
     .waitFor();
   await rest();
   const themes = await shot();
-  await popup.getByRole('button', { name: 'Grades', exact: true }).click();
+  await popup.getByRole('button', { name: 'Navigation', exact: true }).click();
   await rest();
   const features = await shot();
   await popup.close();
