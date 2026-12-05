@@ -2,7 +2,7 @@
   "name": "canvas-plus-plus",
   "description": "Dark mode and themes for Canvas that keep every page readable, plus grade predictions, due dates on your dashboard and ⌘K search.",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.10.1",
   "type": "module",
   "scripts": {
     "dev": "wxt",
