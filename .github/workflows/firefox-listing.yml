@@ -1,0 +1,30 @@
+# Run by hand (Actions tab, or `gh workflow run firefox-listing.yml`) after
+# changing store/listing.md or store/screenshots/: makes the Firefox Add-ons
+# listing match. See scripts/firefox-listing.ts.
+name: Firefox listing
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # the name and summary are read from the built manifest
+      - run: npm run build:firefox
+
+      - run: node scripts/firefox-listing.ts
+        env:
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
