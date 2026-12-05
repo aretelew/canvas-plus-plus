@@ -1,6 +1,12 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 
+// package.json "name" must be npm-safe, so the display name lives here. It
+// carries search words (see store/listing.md). Firefox Add-ons refuses a name
+// over 45 characters, though the Chrome Web Store takes 75.
+const NAME = 'canvas++: Themes, Grades & More for Canvas';
+if (NAME.length > 45) throw new Error(`"${NAME}" is over 45 characters`);
+
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: 'src',
@@ -28,10 +34,8 @@ export default defineConfig({
   // ESLint 10 reads the same flat-config format as 9; WXT only knows to ask for "9"
   imports: { eslintrc: { enabled: 9 } },
   manifest: ({ browser }) => ({
-    // package.json "name" must be npm-safe, so the display name lives here.
-    // It carries search words (see store/listing.md); short_name keeps the
-    // bare brand where Chrome has little room
-    name: 'canvas++: Dark Mode, Themes & Grades for Canvas',
+    name: NAME,
+    // the bare brand where Chrome has little room
     short_name: 'canvas++',
     // scripting + activeTab: check whether the open tab is Canvas, and run the
     // theme on schools' own domains once the user grants one (optional hosts).
