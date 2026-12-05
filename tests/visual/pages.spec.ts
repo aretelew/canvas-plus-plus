@@ -18,6 +18,7 @@ import { expect, test, THEMES } from '../extension';
 import { interactions } from '../record/interactions';
 
 const PAGES = 'tests/fixtures/pages';
+const SCREENSHOT_CSS = 'tests/visual/screenshot.css';
 
 interface Fixture {
   name: string;
@@ -123,6 +124,7 @@ for (const fixture of fixtures) {
             .soft(page)
             .toHaveScreenshot(`${fixture.name}-${mode}.png`, {
               fullPage: true,
+              stylePath: SCREENSHOT_CSS,
             });
           const problems = await contrastViolations(page);
           if (mode === 'off') canvasProblems = problems;

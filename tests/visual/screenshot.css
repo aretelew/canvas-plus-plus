@@ -1,0 +1,10 @@
+/* Applied to each page while its screenshot is taken. */
+
+/* SensusAccess's "S" buttons (see features/sensus): a school's third-party
+   tool adds them once, after a chain of its own requests, and Canvas can
+   redraw the rows they're in when the screenshot resizes the page, so
+   they're there or not by chance. No theme styles them, and hiding them has
+   its own test (hide-sensus.spec.ts). */
+.sensus-access-button-item {
+  display: none !important;
+}

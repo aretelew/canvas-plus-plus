@@ -19,5 +19,10 @@ export const interactions: Partial<
       .first()
       .click();
     await page.frameLocator('iframe[id$="_ifr"]').locator('body').waitFor();
+    // TinyMCE focuses it a moment later, which restyles its border and
+    // toolbar without changing the DOM
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('iframe[id$="_ifr"]'),
+    );
   },
 };
