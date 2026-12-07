@@ -1,4 +1,4 @@
-import { canvasJson } from '@/core/canvas-api';
+import { canvasAnswer } from '@/core/canvas-api';
 import type { Kind } from './match';
 import { loadPageTexts, pageKey, searchText, type PageRef } from './texts';
 
@@ -213,7 +213,8 @@ const NONE: CourseItems = { assignments: [], moduleItems: [], posts: [] };
  * own, at the same time: they take longest, and a Canvas too old to filter
  * announcements fails only that request. The pages' text is asked for once
  * the items are in, while the posts may still be coming. `who` is whose
- * pages' text is saved, and `userId` whose submissions are asked for.
+ * pages' text is saved, and `userId` whose submissions are asked for. Throws
+ * Unreachable when a request gets no answer, rather than finding nothing.
  */
 export async function loadCourseItems(
   who: string,
@@ -260,7 +261,7 @@ async function itemsWithPageTexts(
 // Each course's answer, in the order asked: one request, each course under an
 // alias, its id a variable rather than in the query, as are the other `ids`
 // the fragments use. None for a course it fails for, or for all of them when
-// the request does.
+// Canvas answers with an error; throws Unreachable when it doesn't answer.
 async function queryCourses<T>(
   name: string,
   fragment: string,
@@ -284,7 +285,7 @@ async function queryCourses<T>(
     '}',
     fragments,
   ].join('\n');
-  const response = await canvasJson<{
+  const response = await canvasAnswer<{
     data?: Record<string, T | null | undefined>;
   }>('/api/graphql', { method: 'POST', json: { query, variables } });
   return courseIds.map((_, i) => response?.data?.[alias(i)] ?? undefined);

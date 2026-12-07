@@ -1,8 +1,43 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { browser } from '#imports';
+import { describe, expect, it, vi } from 'vitest';
+import { canvasAnswer, Unreachable } from '@/core/canvas-api';
 import type { Work } from '@/core/planner';
 import type { CanvasGroup } from '@/core/groups';
-import type { CourseAssignment, CoursePost, ModuleItem } from './course-items';
-import { searchEntries, type SearchCourse } from './data';
+import {
+  loadCourseItems,
+  type CourseAssignment,
+  type CourseItems,
+  type CoursePost,
+  type ModuleItem,
+} from './course-items';
+import {
+  fetchEntries,
+  savedEntries,
+  searchEntries,
+  type SearchCourse,
+} from './data';
+
+vi.mock('@/core/canvas-api', async (original) => ({
+  ...(await original<typeof import('@/core/canvas-api')>()),
+  canvasAnswer: vi.fn(),
+}));
+vi.mock('@/core/courses', () => ({
+  loadCourseColors: () => Promise.resolve(new Map()),
+}));
+vi.mock('@/core/groups', async (original) => ({
+  ...(await original<typeof import('@/core/groups')>()),
+  loadGroups: () => Promise.resolve([]),
+}));
+vi.mock('@/core/planner', () => ({ loadWorks: () => Promise.resolve([]) }));
+vi.mock('./course-items', () => ({ loadCourseItems: vi.fn() }));
+
+// the fake browser has no manifest, which what's saved is kept with
+vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
+  manifest_version: 3,
+  name: 'x',
+  version: '1.0.0',
+});
 
 const NOW = new Date('2026-10-14T12:00:00Z');
 const inDays = (days: number) =>
@@ -404,5 +439,35 @@ describe('searchEntries', () => {
     });
     expect(outside.filter(({ due }) => due)).toEqual([]);
     expect(outside.map(({ title }) => title)).not.toContain('Item 1');
+  });
+});
+
+describe('fetchEntries', () => {
+  const WHO = 'A Student';
+  const ITEMS: CourseItems = {
+    assignments: [assignment('9')],
+    moduleItems: [],
+    posts: [],
+  };
+
+  // Canvas's courses and who the user is; the items come from `items`
+  const canvasGives = (items: () => Promise<CourseItems>) => {
+    vi.mocked(canvasAnswer).mockImplementation((path) =>
+      Promise.resolve(
+        path.startsWith('/api/v1/courses') ? COURSES : { id: '7' },
+      ),
+    );
+    vi.mocked(loadCourseItems).mockImplementation(items);
+  };
+
+  it("saves what it lists, and keeps what's saved when Canvas can't be reached partway, as when the page is left", async () => {
+    localStorage.clear();
+    canvasGives(() => Promise.resolve(ITEMS));
+    const listed = await fetchEntries(WHO);
+    expect(listed?.map(({ title }) => title)).toContain('Assignment 9');
+
+    canvasGives(() => Promise.reject(new Unreachable()));
+    expect(await fetchEntries(WHO)).toBeUndefined();
+    expect(savedEntries.read(WHO, Date.now())?.value).toEqual(listed);
   });
 });

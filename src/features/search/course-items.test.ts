@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { browser } from '#imports';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { canvasJson } from '@/core/canvas-api';
+import { canvasAnswer, Unreachable } from '@/core/canvas-api';
 import { loadCourseItems } from './course-items';
 
-vi.mock('@/core/canvas-api', () => ({ canvasJson: vi.fn() }));
+vi.mock('@/core/canvas-api', async (original) => ({
+  ...(await original<typeof import('@/core/canvas-api')>()),
+  canvasAnswer: vi.fn(),
+}));
 
 // the fake browser has no manifest, which what's saved is kept with
 vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
@@ -112,19 +115,20 @@ const COURSE = {
 };
 
 // Canvas's answer to each request: the items, the posts on their own, and
-// each page by its path
+// each page by its path. An Unreachable is thrown, as when there's no answer.
 const answer = (
   items: unknown,
   posts: unknown,
   pages: Record<string, unknown> = {},
 ) => {
-  vi.mocked(canvasJson).mockReset();
-  vi.mocked(canvasJson).mockImplementation((path, request) => {
+  vi.mocked(canvasAnswer).mockReset();
+  vi.mocked(canvasAnswer).mockImplementation((path, request) => {
     if (!request) return Promise.resolve(pages[path]);
     const { query } = request.json as { query: string };
-    return Promise.resolve(
-      query.startsWith('query SearchPosts') ? posts : items,
-    );
+    const given = query.startsWith('query SearchPosts') ? posts : items;
+    return given instanceof Unreachable
+      ? Promise.reject(given)
+      : Promise.resolve(given);
   });
 };
 
@@ -142,7 +146,7 @@ describe('loadCourseItems', () => {
     );
 
     const queries = vi
-      .mocked(canvasJson)
+      .mocked(canvasAnswer)
       .mock.calls.filter(([path]) => path === '/api/graphql');
     expect(queries).toHaveLength(2);
     for (const [, request] of queries) {
@@ -203,7 +207,7 @@ describe('loadCourseItems', () => {
     const { assignments } = await loadCourseItems('A Student', '7', ['1']);
 
     const requests = vi
-      .mocked(canvasJson)
+      .mocked(canvasAnswer)
       .mock.calls.filter(([path]) => path === '/api/graphql')
       .map(([, request]) => request?.json as { query: string });
     expect(requests).toContainEqual({
@@ -367,5 +371,17 @@ describe('loadCourseItems', () => {
       moduleItems: [],
       posts: [],
     });
+  });
+
+  it("gives up, rather than finding nothing, when either request can't reach Canvas", async () => {
+    answer({ data: { c0: COURSE } }, new Unreachable());
+    await expect(
+      loadCourseItems('A Student', '7', ['1']),
+    ).rejects.toBeInstanceOf(Unreachable);
+
+    answer(new Unreachable(), { data: { c0: COURSE } });
+    await expect(
+      loadCourseItems('A Student', '7', ['1']),
+    ).rejects.toBeInstanceOf(Unreachable);
   });
 });

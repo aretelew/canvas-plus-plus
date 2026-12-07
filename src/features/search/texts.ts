@@ -1,4 +1,4 @@
-import { canvasJson } from '@/core/canvas-api';
+import { canvasAnswer } from '@/core/canvas-api';
 import { savedForUser } from '@/core/saved';
 import { htmlText } from '@/core/text';
 
@@ -52,6 +52,7 @@ interface PageJson {
 /**
  * Each page's text, by pageKey: what's saved for one that hasn't changed, and
  * asked for otherwise. None for a page that can't be read or says nothing.
+ * Throws Unreachable when a page gets no answer, and what's saved stays.
  */
 export async function loadPageTexts(
   who: string,
@@ -70,7 +71,7 @@ export async function loadPageTexts(
     } else changed.set(key, page);
   }
   await atOnce([...changed], async ([key, { courseId, id, updatedAt }]) => {
-    const page = await canvasJson<PageJson>(
+    const page = await canvasAnswer<PageJson>(
       `/api/v1/courses/${courseId}/pages/${id}`,
     );
     // a locked page's body explains the lock

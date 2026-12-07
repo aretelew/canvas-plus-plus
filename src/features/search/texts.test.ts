@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { browser } from '#imports';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { canvasJson } from '@/core/canvas-api';
+import { canvasAnswer, Unreachable } from '@/core/canvas-api';
 import { clearPageTexts, loadPageTexts, pageKey, searchText } from './texts';
 
-vi.mock('@/core/canvas-api', () => ({ canvasJson: vi.fn() }));
+vi.mock('@/core/canvas-api', async (original) => ({
+  ...(await original<typeof import('@/core/canvas-api')>()),
+  canvasAnswer: vi.fn(),
+}));
 
 // the fake browser has no manifest, which what's saved is kept with
 vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
@@ -22,12 +25,12 @@ const page = (id: string, updatedAt = '2026-09-01T00:00:00Z') => ({
 
 // Canvas's answer for each page, by its path
 const answer = (pages: Record<string, unknown>) => {
-  vi.mocked(canvasJson).mockReset();
-  vi.mocked(canvasJson).mockImplementation((path) =>
+  vi.mocked(canvasAnswer).mockReset();
+  vi.mocked(canvasAnswer).mockImplementation((path) =>
     Promise.resolve(pages[path]),
   );
 };
-const asked = () => vi.mocked(canvasJson).mock.calls.map(([path]) => path);
+const asked = () => vi.mocked(canvasAnswer).mock.calls.map(([path]) => path);
 
 beforeEach(() => {
   localStorage.clear();
@@ -93,5 +96,20 @@ describe('loadPageTexts', () => {
     answer({ '/api/v1/courses/1/pages/1': { body: 'First' } });
     await loadPageTexts('Someone Else', [page('1')]);
     expect(asked()).toHaveLength(1);
+  });
+
+  it("gives up, keeping what's saved, when Canvas can't be reached", async () => {
+    answer({ '/api/v1/courses/1/pages/1': { body: 'First' } });
+    await loadPageTexts(WHO, [page('1')]);
+
+    vi.mocked(canvasAnswer).mockRejectedValue(new Unreachable());
+    await expect(
+      loadPageTexts(WHO, [page('1'), page('2')]),
+    ).rejects.toBeInstanceOf(Unreachable);
+
+    answer({});
+    const texts = await loadPageTexts(WHO, [page('1')]);
+    expect(asked()).toEqual([]);
+    expect(texts.get(pageKey('1', '1'))).toBe('First');
   });
 });
