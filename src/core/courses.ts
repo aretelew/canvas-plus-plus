@@ -29,20 +29,19 @@ interface Enrollment {
 const COURSES =
   '/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=current_grading_period_scores&include[]=restrict_quantitative_data&per_page=100';
 
-// Each loader throws Unreachable when there's no answer, and asks again the
-// next time it's called.
-
 /**
  * None when Canvas answers with an error; they're tried again on the next
- * page load.
+ * page load. Throws Unreachable when there's no answer, and they're asked for
+ * again the next time.
  */
 export const loadCourses = oncePerPage(
   async () => (await canvasAnswer<Course[]>(COURSES)) ?? [],
 );
 
 /**
- * Each course's color by course id, as the user set it (or Canvas did). None
- * when Canvas answers with an error.
+ * Each course's color by course id, as the user set it (or Canvas did): none
+ * when Canvas answers with an error. Throws Unreachable when there's no
+ * answer, and they're asked for again the next time.
  */
 export const loadCourseColors = oncePerPage(async () => {
   const body = await canvasAnswer<{ custom_colors?: Record<string, string> }>(
