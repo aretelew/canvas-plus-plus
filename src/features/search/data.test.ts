@@ -2,8 +2,8 @@
 import { browser } from '#imports';
 import { describe, expect, it, vi } from 'vitest';
 import { canvasAnswer, Unreachable } from '@/core/canvas-api';
-import type { Work } from '@/core/planner';
-import type { CanvasGroup } from '@/core/groups';
+import { loadWorks, type Work } from '@/core/planner';
+import { loadGroups, type CanvasGroup } from '@/core/groups';
 import {
   loadCourseItems,
   type CourseAssignment,
@@ -27,9 +27,11 @@ vi.mock('@/core/courses', () => ({
 }));
 vi.mock('@/core/groups', async (original) => ({
   ...(await original<typeof import('@/core/groups')>()),
-  loadGroups: () => Promise.resolve([]),
+  loadGroups: vi.fn(() => Promise.resolve([])),
 }));
-vi.mock('@/core/planner', () => ({ loadWorks: () => Promise.resolve([]) }));
+vi.mock('@/core/planner', () => ({
+  loadWorks: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock('./course-items', () => ({ loadCourseItems: vi.fn() }));
 
 // the fake browser has no manifest, which what's saved is kept with
@@ -466,8 +468,17 @@ describe('fetchEntries', () => {
     const listed = await fetchEntries(WHO);
     expect(listed?.map(({ title }) => title)).toContain('Assignment 9');
 
-    canvasGives(() => Promise.reject(new Unreachable()));
-    expect(await fetchEntries(WHO)).toBeUndefined();
-    expect(savedEntries.read(WHO, Date.now())?.value).toEqual(listed);
+    const cutOff = [
+      () => {
+        canvasGives(() => Promise.reject(new Unreachable()));
+      },
+      () => vi.mocked(loadGroups).mockRejectedValueOnce(new Unreachable()),
+      () => vi.mocked(loadWorks).mockRejectedValueOnce(new Unreachable()),
+    ];
+    for (const cut of cutOff) {
+      cut();
+      expect(await fetchEntries(WHO)).toBeUndefined();
+      expect(savedEntries.read(WHO, Date.now())?.value).toEqual(listed);
+    }
   });
 });

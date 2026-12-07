@@ -1,4 +1,4 @@
-import { canvasAnswer, Unreachable } from '@/core/canvas-api';
+import { canvasAnswer, orIfUnreachable } from '@/core/canvas-api';
 import { loadCourseColors } from '@/core/courses';
 import { currentGroups, loadGroups, type CanvasGroup } from '@/core/groups';
 import { loadWorks, type Work } from '@/core/planner';
@@ -323,37 +323,36 @@ const onThisSite = (href: string) => /^\/(?![/\\])/.test(href);
 // The courses and who the user is, then the assignments and module items in
 // the current courses: they're asked for by course, with the user's own
 // submissions. The pages' text is saved for `who`. Undefined when the courses
-// can't be loaded, or when any request gets no answer, as when the page is
-// left while they're asked for: what little came back before that isn't all
-// there is.
+// can't be loaded; throws Unreachable when any request gets no answer.
 async function loadCoursesAndItems(
   who: string,
 ): Promise<Pick<SearchSources, 'courses' | keyof CourseItems> | undefined> {
-  try {
-    const [courses, self] = await Promise.all([
-      canvasAnswer<SearchCourse[]>(COURSES),
-      canvasAnswer<{ id: string }>(SELF),
-    ]);
-    if (!courses || !self) return undefined;
-    const current = courses.filter(isCurrent).map(({ id }) => id);
-    return { courses, ...(await loadCourseItems(who, self.id, current)) };
-  } catch (error) {
-    if (error instanceof Unreachable) return undefined;
-    throw error;
-  }
+  const [courses, self] = await Promise.all([
+    canvasAnswer<SearchCourse[]>(COURSES),
+    canvasAnswer<{ id: string }>(SELF),
+  ]);
+  if (!courses || !self) return undefined;
+  const current = courses.filter(isCurrent).map(({ id }) => id);
+  return { courses, ...(await loadCourseItems(who, self.id, current)) };
 }
 
 /**
- * Undefined when the courses and their items can't all be loaded; what's
- * saved stays.
+ * Undefined when the courses can't be loaded, or when any request gets no
+ * answer, as when the page is left while they're asked for: what little came
+ * back before that isn't all there is, and what's saved stays.
  */
 export async function fetchEntries(who: string): Promise<Entry[] | undefined> {
-  const [courses, groups, colors, works] = await Promise.all([
-    loadCoursesAndItems(who),
-    loadGroups(),
-    loadCourseColors(),
-    loadWorks(),
-  ]);
+  const sources = await orIfUnreachable(
+    Promise.all([
+      loadCoursesAndItems(who),
+      loadGroups(),
+      loadCourseColors(),
+      loadWorks(),
+    ]),
+    undefined,
+  );
+  if (!sources) return undefined;
+  const [courses, groups, colors, works] = sources;
   if (!courses) return undefined;
   const now = new Date();
   const entries = searchEntries(

@@ -1,4 +1,10 @@
-import { canvasFetch, canvasJson, nextPage } from './canvas-api';
+import {
+  canvasFetch,
+  canvasJson,
+  canvasPages,
+  oncePerPage,
+  orIfUnreachable,
+} from './canvas-api';
 
 // Course work from Canvas's planner API, shared by everything that lists it
 // (the dashboard cards, the sidebar's To Do), so a page asks for it once and
@@ -106,19 +112,18 @@ function isComplete(item: PlannerItem): boolean {
 export const WINDOW_DAYS = 14;
 const DAY = 24 * 60 * 60 * 1000;
 
-let fetched: Promise<PlannerItem[] | undefined> | undefined;
-let works: Promise<Work[] | undefined> | undefined;
-
-const loadItems = () => (fetched ??= fetchItems());
+const loadItems = oncePerPage(fetchItems);
 
 /**
  * Work due from two weeks ago to two weeks ahead, asked for the first time
- * it's needed in a page. Undefined on a failed request; it's tried again on
- * the next page load.
+ * it's needed in a page. Undefined when Canvas answers with an error; it's
+ * tried again on the next page load. Throws Unreachable when there's no
+ * answer, and it's asked for again the next time.
  */
-export function loadWorks(): Promise<Work[] | undefined> {
-  return (works ??= loadItems().then((items) => items && worksOf(items)));
-}
+export const loadWorks = oncePerPage(async () => {
+  const items = await loadItems();
+  return items && worksOf(items);
+});
 
 /** The items that are work, as work. */
 export function worksOf(items: PlannerItem[]): Work[] {
@@ -147,7 +152,8 @@ export function unreadAnnouncements(
 export async function loadUnreadAnnouncements(
   courseId: string,
 ): Promise<number> {
-  return unreadAnnouncements((await loadItems()) ?? [], courseId);
+  const items = await orIfUnreachable(loadItems(), undefined);
+  return unreadAnnouncements(items ?? [], courseId);
 }
 
 function fetchItems(): Promise<PlannerItem[] | undefined> {
@@ -161,8 +167,8 @@ function fetchItems(): Promise<PlannerItem[] | undefined> {
 
 /**
  * The planner items from `start` to `end` on the Canvas site at `origin`,
- * every page of them, each asked for with `get`; undefined on a failed
- * request.
+ * every page of them, each asked for with `get`. Undefined when Canvas
+ * answers with an error; throws Unreachable when a page gets no answer.
  */
 export async function fetchPlannerItems(
   origin: string,
@@ -176,18 +182,14 @@ export async function fetchPlannerItems(
     per_page: '100',
   });
   const items: PlannerItem[] = [];
-  try {
-    // four weeks fits one page for nearly everyone; Canvas says where the
-    // next one is in the Link header
-    let next: string | undefined = `${origin}/api/v1/planner/items?${query}`;
-    while (next) {
-      const response = await get(next);
-      if (!response.ok) return undefined;
-      items.push(...((await response.json()) as PlannerItem[]));
-      next = nextPage(response.headers.get('Link'), origin);
-    }
-  } catch {
-    return undefined;
+  // four weeks fits one page for nearly everyone
+  const pages = canvasPages<PlannerItem>(
+    `${origin}/api/v1/planner/items?${query}`,
+    { get, origin },
+  );
+  for await (const page of pages) {
+    if (!page) return undefined;
+    items.push(...page);
   }
   return items;
 }

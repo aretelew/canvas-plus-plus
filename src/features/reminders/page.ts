@@ -1,4 +1,5 @@
 import { browser } from '#imports';
+import { orIfUnreachable } from '@/core/canvas-api';
 import { loadWorks } from '@/core/planner';
 import { isFresh, type Reminders, upcoming } from './schedule';
 import { reminders, type WorksMessage } from './storage';
@@ -21,7 +22,7 @@ export async function syncReminders(): Promise<void> {
       return;
     }
     sending = true;
-    void loadWorks().then(async (works) => {
+    void orIfUnreachable(loadWorks(), undefined).then(async (works) => {
       if (works) {
         const message: WorksMessage = {
           type: 'canvas++:works',

@@ -1,3 +1,4 @@
+import { orIfUnreachable } from '@/core/canvas-api';
 import { loadCourses } from '@/core/courses';
 import { syncCardFeature, type Card } from '@/core/dashboard-cards';
 import { currentScores, formatScore } from './scores';
@@ -16,7 +17,7 @@ export function syncCardGrades(): Promise<void> {
     setting: cardGrades,
     marker: PILL,
     // none on a failed request; they're tried again on the next page load
-    load: async () => currentScores(await loadCourses()),
+    load: async () => currentScores(await orIfUnreachable(loadCourses(), [])),
     decorate: addPill,
   });
 }

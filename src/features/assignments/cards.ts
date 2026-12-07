@@ -1,3 +1,4 @@
+import { orIfUnreachable } from '@/core/canvas-api';
 import { syncCardFeature, type Card } from '@/core/dashboard-cards';
 import { doneCheck } from '@/core/done-check';
 import { loadWorks, type Work } from '@/core/planner';
@@ -17,7 +18,11 @@ export function syncCardAssignments(): Promise<void> {
     setting: cardAssignments,
     marker: LIST,
     // no lists on a failed request; they're tried again on the next page load
-    load: async () => cardLists((await loadWorks()) ?? [], new Date()),
+    load: async () =>
+      cardLists(
+        (await orIfUnreachable(loadWorks(), undefined)) ?? [],
+        new Date(),
+      ),
     decorate: addList,
   });
 }

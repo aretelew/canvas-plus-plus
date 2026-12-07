@@ -1,3 +1,4 @@
+import { orIfUnreachable } from '@/core/canvas-api';
 import { loadCourseColors, loadCourses } from '@/core/courses';
 import { doneCheck } from '@/core/done-check';
 import { readMirror, writeMirror } from '@/core/page-mirror';
@@ -149,9 +150,13 @@ function pageCourse(): string | undefined {
 
 // What our To Do lists: the work, and course labels only off a course's own
 // pages, where every row is that course's. Each request is made once per
-// page, so asking early (in apply) costs fillTodo nothing.
+// page, so asking early (in apply) costs fillTodo nothing. Neither when Canvas
+// can't be reached.
 function todoData(course: string | undefined) {
-  return Promise.all([loadWorks(), course ? undefined : courseLabels()]);
+  return Promise.all([
+    orIfUnreachable(loadWorks(), undefined),
+    course ? undefined : orIfUnreachable(courseLabels(), undefined),
+  ]);
 }
 
 // Work to do, from the planner; none when it can't be loaded. A course's own

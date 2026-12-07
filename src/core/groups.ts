@@ -1,4 +1,4 @@
-import { canvasJson } from './canvas-api';
+import { canvasAnswer, oncePerPage } from './canvas-api';
 
 // The user's groups, asked for once per page by whatever lists them first (the
 // sidebar, the search box).
@@ -14,12 +14,14 @@ export interface CanvasGroup {
 
 const GROUPS = '/api/v1/users/self/groups?include[]=can_access&per_page=100';
 
-let groups: Promise<CanvasGroup[]> | undefined;
-
-/** None on a failed request; they're tried again on the next page load. */
-export function loadGroups(): Promise<CanvasGroup[]> {
-  return (groups ??= canvasJson<CanvasGroup[]>(GROUPS).then((g) => g ?? []));
-}
+/**
+ * None when Canvas answers with an error; they're tried again on the next
+ * page load. Throws Unreachable when there's no answer, and they're asked for
+ * again the next time.
+ */
+export const loadGroups = oncePerPage(
+  async () => (await canvasAnswer<CanvasGroup[]>(GROUPS)) ?? [],
+);
 
 /**
  * Canvas's tray's rule (groups the user can open, whose course hasn't

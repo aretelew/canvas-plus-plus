@@ -1,15 +1,44 @@
-import { describe, expect, it } from 'vitest';
-import type { Work } from '@/core/planner';
+// @vitest-environment happy-dom
+import { browser } from '#imports';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { canvasAnswer, Unreachable } from '@/core/canvas-api';
+import { loadGroups } from '@/core/groups';
+import { loadWorks, type Work } from '@/core/planner';
 import {
+  fetchNav,
   navData,
   recentPages,
   recentWith,
+  savedNav,
   shortLabel,
   type DashboardCard,
   type HistoryEntry,
   type NavData,
   type NavPage,
 } from './data';
+
+vi.mock('@/core/canvas-api', async (original) => ({
+  ...(await original<typeof import('@/core/canvas-api')>()),
+  canvasAnswer: vi.fn(),
+}));
+// the user's history, as fetch gives it
+const historyFetch = vi.fn<typeof fetch>();
+vi.stubGlobal('fetch', historyFetch);
+vi.mock('@/core/courses', () => ({
+  loadCourseColors: () => Promise.resolve(new Map()),
+}));
+vi.mock('@/core/groups', async (original) => ({
+  ...(await original<typeof import('@/core/groups')>()),
+  loadGroups: vi.fn(),
+}));
+vi.mock('@/core/planner', () => ({ loadWorks: vi.fn() }));
+
+// the fake browser has no manifest, which what's saved is kept with
+vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
+  manifest_version: 3,
+  name: 'x',
+  version: '1.0.0',
+});
 
 const NOW = new Date('2026-10-14T12:00:00');
 const inDays = (days: number) =>
@@ -241,5 +270,61 @@ describe('shortLabel', () => {
     expect(shortLabel('CSDS 340')).toBe('340');
     expect(shortLabel('PHYS 121L')).toBe('121L');
     expect(shortLabel('Experience Portfolio')).toBe('Exp');
+  });
+});
+
+describe('fetchNav', () => {
+  const WHO = 'A Student';
+  const GROUP = { id: '5', name: 'Team', can_access: true, course_id: '1' };
+  const HISTORY: HistoryEntry[] = [
+    {
+      asset_name: 'HW 4',
+      visited_url: 'https://school.test/courses/1/assignments/4',
+      visited_at: '2026-10-14T10:00:00Z',
+    },
+  ];
+  const saved = () => savedNav.read(WHO, Date.now())?.value;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(canvasAnswer).mockResolvedValue(CARDS);
+    vi.mocked(loadGroups).mockResolvedValue([GROUP]);
+    vi.mocked(loadWorks).mockResolvedValue([work('1', NOW)]);
+    historyFetch.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify(HISTORY))),
+    );
+  });
+
+  it("saves what it lists, and keeps what's saved when Canvas can't be reached partway, as when the page is left", async () => {
+    const listed = await fetchNav(WHO);
+    expect(listed?.groups.map(({ name }) => name)).toEqual(['Team']);
+    expect(listed?.recent.map(({ name }) => name)).toEqual(['HW 4']);
+    expect(saved()).toEqual(listed);
+
+    const cutOff = [
+      () => vi.mocked(canvasAnswer).mockRejectedValueOnce(new Unreachable()),
+      () => vi.mocked(loadGroups).mockRejectedValueOnce(new Unreachable()),
+      () => vi.mocked(loadWorks).mockRejectedValueOnce(new Unreachable()),
+      () =>
+        historyFetch.mockRejectedValueOnce(new TypeError('Failed to fetch')),
+    ];
+    for (const cut of cutOff) {
+      cut();
+      expect(await fetchNav(WHO)).toBeUndefined();
+      expect(saved()).toEqual(listed);
+    }
+  });
+
+  it('saves nothing when there are no courses', async () => {
+    vi.mocked(canvasAnswer).mockResolvedValue(undefined);
+    expect(await fetchNav(WHO)).toBeUndefined();
+    expect(saved()).toBeUndefined();
+  });
+
+  it('lists no recent pages when a school has page history off', async () => {
+    historyFetch.mockResolvedValue(new Response('{}', { status: 401 }));
+    const listed = await fetchNav(WHO);
+    expect(listed?.recent).toEqual([]);
+    expect(saved()).toEqual(listed);
   });
 });

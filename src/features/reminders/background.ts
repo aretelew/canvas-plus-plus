@@ -1,5 +1,5 @@
 import { browser, type Browser } from '#imports';
-import { ACCEPT } from '@/core/canvas-api';
+import { ACCEPT, orIfUnreachable } from '@/core/canvas-api';
 import { fetchPlannerItems, WINDOW_DAYS, worksOf } from '@/core/planner';
 import {
   type Due,
@@ -165,12 +165,15 @@ async function fetchUpcoming(
   origin: string,
   now: number,
 ): Promise<Due[] | undefined> {
-  const items = await fetchPlannerItems(
-    origin,
-    new Date(now),
-    new Date(now + WINDOW_DAYS * DAY),
-    (url) =>
-      fetch(url, { credentials: 'include', headers: { Accept: ACCEPT } }),
+  const items = await orIfUnreachable(
+    fetchPlannerItems(
+      origin,
+      new Date(now),
+      new Date(now + WINDOW_DAYS * DAY),
+      (url) =>
+        fetch(url, { credentials: 'include', headers: { Accept: ACCEPT } }),
+    ),
+    undefined,
   );
   return items && upcoming(worksOf(items), now);
 }

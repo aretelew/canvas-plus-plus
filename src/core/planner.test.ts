@@ -1,10 +1,21 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { canvasFetch, Unreachable } from './canvas-api';
 import {
+  fetchPlannerItems,
+  loadWorks,
   toWork,
   unreadAnnouncements,
   type PlannerItem,
   type Work,
 } from './planner';
+
+vi.mock('./canvas-api', async (original) => ({
+  ...(await original<typeof import('./canvas-api')>()),
+  canvasFetch: vi.fn(),
+}));
+
+const CUT_OFF = new TypeError('Failed to fetch');
 
 function item(over: Partial<PlannerItem> = {}): PlannerItem {
   return {
@@ -147,5 +158,65 @@ describe('unreadAnnouncements', () => {
     expect(count(override)).toBe(1);
     expect(count({ ...override, dismissed: true })).toBe(0);
     expect(count({ ...override, marked_complete: true })).toBe(0);
+  });
+});
+
+describe('fetchPlannerItems', () => {
+  const START = new Date('2026-10-01T00:00:00Z');
+  const END = new Date('2026-10-29T00:00:00Z');
+  const NEXT = 'https://school.test/api/v1/planner/items?page=2';
+  // the first page, which says where the second is
+  const first = () =>
+    new Response(JSON.stringify([item()]), {
+      headers: { Link: `<${NEXT}>; rel="next"` },
+    });
+
+  it('gives every page', async () => {
+    const get = vi
+      .fn<(url: string) => Promise<Response>>()
+      .mockResolvedValueOnce(first())
+      .mockResolvedValueOnce(new Response(JSON.stringify([item()])));
+    const items = await fetchPlannerItems(
+      'https://school.test',
+      START,
+      END,
+      get,
+    );
+    expect(items).toHaveLength(2);
+    expect(get).toHaveBeenLastCalledWith(NEXT);
+  });
+
+  it('is nothing, rather than the first page, when Canvas answers the next with an error', async () => {
+    const get = vi
+      .fn<(url: string) => Promise<Response>>()
+      .mockResolvedValueOnce(first())
+      .mockResolvedValueOnce(new Response('', { status: 500 }));
+    expect(
+      await fetchPlannerItems('https://school.test', START, END, get),
+    ).toBeUndefined();
+  });
+
+  it('throws when a page gets no answer, as when the page is left', async () => {
+    const get = vi
+      .fn<(url: string) => Promise<Response>>()
+      .mockResolvedValueOnce(first())
+      .mockRejectedValueOnce(CUT_OFF);
+    await expect(
+      fetchPlannerItems('https://school.test', START, END, get),
+    ).rejects.toBeInstanceOf(Unreachable);
+  });
+});
+
+describe('loadWorks', () => {
+  it("asks again, rather than keeping none for the page, when Canvas can't be reached", async () => {
+    vi.mocked(canvasFetch).mockRejectedValueOnce(CUT_OFF);
+    await expect(loadWorks()).rejects.toBeInstanceOf(Unreachable);
+
+    vi.mocked(canvasFetch).mockResolvedValueOnce(
+      new Response(JSON.stringify([item()])),
+    );
+    expect(await loadWorks()).toEqual([work({})]);
+    expect(await loadWorks()).toEqual([work({})]);
+    expect(canvasFetch).toHaveBeenCalledTimes(2);
   });
 });

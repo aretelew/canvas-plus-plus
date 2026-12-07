@@ -1,4 +1,4 @@
-import { canvasFetch, canvasJson, nextPage } from '@/core/canvas-api';
+import { canvasAnswer, canvasPages, orIfUnreachable } from '@/core/canvas-api';
 import { loadCourseColors } from '@/core/courses';
 import { currentGroups, loadGroups, type CanvasGroup } from '@/core/groups';
 import { savedForUser } from '@/core/saved';
@@ -224,44 +224,44 @@ export function clearCache(): void {
  * The user's history, as far back as it takes to list enough pages. Canvas
  * cuts each batch of 100 visits down afterwards, dropping the requests a page
  * makes, so a batch can have next to nothing left in it. Empty when a school
- * has page history off.
+ * has page history off, and what came before a batch Canvas answers with an
+ * error. Throws Unreachable when a batch gets no answer.
  */
 async function loadHistory(): Promise<HistoryEntry[]> {
   const history: HistoryEntry[] = [];
-  let next: string | undefined = HISTORY;
-  try {
-    for (let batch = 0; next && batch < HISTORY_BATCHES; batch += 1) {
-      const response = await canvasFetch(next);
-      if (!response.ok) break;
-      history.push(...((await response.json()) as HistoryEntry[]));
-      if (recentPages(history).length === RECENT) break;
-      next = nextPage(response.headers.get('Link'));
-    }
-  } catch {
-    // what came before it is still worth listing
+  let batches = 0;
+  for await (const batch of canvasPages<HistoryEntry>(HISTORY)) {
+    if (!batch) break;
+    history.push(...batch);
+    batches += 1;
+    if (batches === HISTORY_BATCHES) break;
+    if (recentPages(history).length === RECENT) break;
   }
   return history;
 }
 
-/** Undefined when the courses can't be loaded; what's saved stays. */
+/**
+ * Undefined when the courses can't be loaded, or when any request gets no
+ * answer, as when the page is left while they're asked for; what's saved
+ * stays.
+ */
 export async function fetchNav(who: string): Promise<NavData | undefined> {
-  const [cards, groups, colors, works, history] = await Promise.all([
-    canvasJson<DashboardCard[]>(CARDS),
-    loadGroups(),
-    loadCourseColors(),
-    loadWorks(),
-    loadHistory(),
-  ]);
+  const sources = await orIfUnreachable(
+    Promise.all([
+      canvasAnswer<DashboardCard[]>(CARDS),
+      loadGroups(),
+      loadCourseColors(),
+      loadWorks(),
+      loadHistory(),
+    ]),
+    undefined,
+  );
+  if (!sources) return undefined;
+  const [cards, groups, colors, works, history] = sources;
   if (!cards) return undefined;
   const now = new Date();
   const data = navData(
-    {
-      cards,
-      groups,
-      colors,
-      works: works ?? [],
-      history,
-    },
+    { cards, groups, colors, works: works ?? [], history },
     now,
   );
   savedNav.write(who, data, now.getTime());
