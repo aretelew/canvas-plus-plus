@@ -146,7 +146,7 @@ export const test = base.extend<
 
   setHideLogo: async ({ context }, use) => {
     await use((on) =>
-      setSwitch(context, 'Clean up', 'Hide school logo', 'hideLogo', on),
+      setSwitch(context, 'Navigation', 'Hide school logo', 'hideLogo', on),
     );
   },
 

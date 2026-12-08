@@ -61,6 +61,7 @@ export const sections: Section[] = [
     icon: 'navigation',
     rows: [
       row('Courses in left sidebar', courseNav),
+      row('Hide school logo', hideLogo),
       row('Tidy To Do list', tidySidebar),
       row(`Search with ${SHORTCUT}`, quickSearch),
     ],
@@ -92,7 +93,6 @@ export const sections: Section[] = [
     title: 'Clean up',
     icon: 'cleanUp',
     rows: [
-      row('Hide school logo', hideLogo),
       row('Hide footer', hideFooter),
       row('Hide SensusAccess', hideSensus),
     ],
