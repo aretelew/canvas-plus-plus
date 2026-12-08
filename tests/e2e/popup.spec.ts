@@ -110,6 +110,31 @@ test('shows a choice an older version saved as the theme and schedule it meant',
   await popup.close();
 });
 
+test('a section picked shows its switches in the first frame it paints', async ({
+  context,
+}) => {
+  const popup = await openPopup(context);
+  await expect(popup.getByRole('button', { name: 'Theme' })).toBeVisible();
+  // each one twice: picked again, a section is mounted fresh all the same
+  for (const name of [...SECTIONS, ...SECTIONS].filter((s) => s !== 'Theme')) {
+    // read just before the browser paints the click's first frame
+    const switches = await popup.evaluate(async (name) => {
+      const button = [...document.querySelectorAll('nav button')].find(
+        (button) => button.textContent === name,
+      );
+      if (!(button instanceof HTMLElement)) throw new Error(`no ${name}`);
+      button.click();
+      await new Promise(requestAnimationFrame);
+      return [...document.querySelectorAll('[role=switch]')].map(
+        (el) => getComputedStyle(el).visibility,
+      );
+    }, name);
+    expect(switches.length, name).toBeGreaterThan(0);
+    expect(switches, name).not.toContain('hidden');
+  }
+  await popup.close();
+});
+
 test('each section shows its switches beside the list, marked current', async ({
   context,
 }) => {

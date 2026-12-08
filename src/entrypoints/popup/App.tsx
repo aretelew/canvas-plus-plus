@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { browser } from '#imports';
 import {
   saveThemeSetting,
@@ -17,16 +17,16 @@ import {
   SectionIcon,
   Sun,
 } from './icons';
+import { type Known, useKnown } from './known';
+import { Pane } from './Pane';
+import { useScheme } from './scheme';
 import {
-  type Item,
   type PermissionRow,
   type Section,
   sections,
   type SwitchRow,
   themes,
 } from './sections';
-import { Pane } from './Pane';
-import { useScheme } from './scheme';
 import { Settings } from './Settings';
 import { NotCanvas, NotCanvasPage, SiteAsk, useSites } from './SiteAccess';
 
@@ -37,6 +37,7 @@ type Shown = 'theme' | Section | 'settings';
 function App() {
   const [shown, setShown] = useState<Shown>('theme');
   const [sites, enable] = useSites();
+  const known = useKnown();
   const site = sites?.site;
   // on a page that isn't Canvas, the settings asked for past its screen
   const [browsing, setBrowsing] = useState(false);
@@ -51,7 +52,7 @@ function App() {
       </header>
       {/* the settings would change nothing on a Canvas canvas++ isn't
           enabled on, so the ask stands in for them all */}
-      {sites === undefined ? (
+      {sites === undefined || known === undefined ? (
         // a moment, rather than the sections flashing up before the ask
         <div className="flex-1" />
       ) : site?.status === 'offer' ? (
@@ -67,22 +68,29 @@ function App() {
       ) : (
         <>
           {site?.status === 'off' && <NotCanvas host={site.host} />}
-          <Sections shown={shown} onShow={setShown} domains={sites.domains} />
+          <Sections
+            shown={shown}
+            onShow={setShown}
+            known={known}
+            domains={sites.domains}
+          />
         </>
       )}
     </main>
   );
 }
 
-// The sections down the side and the one `shown` beside them. `domains`, the
-// custom ones turned on, are for the settings.
+// The sections down the side and the one `shown` beside them, showing what's
+// `known`. `domains`, the custom ones turned on, are for the settings.
 function Sections({
   shown,
   onShow,
+  known,
   domains,
 }: {
   shown: Shown;
   onShow: (shown: Shown) => void;
+  known: Known;
   domains: string[];
 }) {
   return (
@@ -130,16 +138,24 @@ function Sections({
         className="scroll-fade min-w-0 flex-1 overflow-y-auto"
       >
         {shown === 'theme' ? (
-          <Themes />
+          <Themes known={known} />
         ) : shown === 'settings' ? (
           <Settings domains={domains} />
         ) : (
           <Pane title={shown.title}>
             {shown.rows.map((row) =>
               'permission' in row ? (
-                <PermissionSwitch key={row.label} {...row} />
+                <PermissionSwitch
+                  key={row.label}
+                  {...row}
+                  granted={known.granted(row.permission)}
+                />
               ) : (
-                <Switch key={row.label} {...row} />
+                <Switch
+                  key={row.label}
+                  {...row}
+                  checked={known.setting(row.setting)}
+                />
               ),
             )}
           </Pane>
@@ -198,28 +214,6 @@ function NavItem({
   );
 }
 
-// A setting's value, kept current; undefined until storage answers.
-function useSetting<T>(setting: Item<T>): T | undefined {
-  const [value, setValue] = useState<T>();
-  useEffect(() => {
-    // a read answered after a change was heard, or after this effect was
-    // cleaned up (StrictMode runs it twice), would put the old value back
-    let stale = false;
-    void setting.getValue().then((value) => {
-      if (!stale) setValue(value);
-    });
-    const unwatch = setting.watch((value) => {
-      stale = true;
-      setValue(value);
-    });
-    return () => {
-      stale = true;
-      unwatch();
-    };
-  }, [setting]);
-  return value;
-}
-
 const SCHEDULES: { schedule: Schedule; label: string }[] = [
   { schedule: 'always', label: 'Always' },
   { schedule: 'system', label: 'When the system is dark' },
@@ -227,13 +221,11 @@ const SCHEDULES: { schedule: Schedule; label: string }[] = [
 ];
 
 // The themes as swatches, one pressed, and when the chosen one is on.
-function Themes() {
-  const choice = useSetting(themeChoice);
-  const schedule = useSetting(themeSchedule);
-  const setting =
-    choice === undefined || schedule === undefined
-      ? undefined
-      : themeSetting(choice, schedule);
+function Themes({ known }: { known: Known }) {
+  const setting = themeSetting(
+    known.setting(themeChoice),
+    known.setting(themeSchedule),
+  );
   const save = (next: ThemeSetting) => void saveThemeSetting(next);
 
   return (
@@ -246,10 +238,9 @@ function Themes() {
           // Canvas's own page and link colors
           bg="#ffffff"
           accent="#0374b5"
-          pressed={setting?.theme === 'off'}
-          disabled={!setting}
+          pressed={setting.theme === 'off'}
           onPick={() => {
-            if (setting) save({ ...setting, theme: 'off' });
+            save({ ...setting, theme: 'off' });
           }}
         />
         {themes.map(({ theme, name, bg, accent }) => (
@@ -258,10 +249,9 @@ function Themes() {
             name={name}
             bg={bg}
             accent={accent}
-            pressed={setting?.theme === theme}
-            disabled={!setting}
+            pressed={setting.theme === theme}
             onPick={() => {
-              if (setting) save({ ...setting, theme });
+              save({ ...setting, theme });
             }}
           />
         ))}
@@ -274,15 +264,14 @@ function Themes() {
         <span className="relative flex items-center has-disabled:opacity-50">
           <select
             className="cursor-pointer appearance-none rounded-field border border-base-300 bg-base-100 py-1 pr-7 pl-2 text-sm disabled:cursor-default"
-            value={setting?.schedule ?? 'always'}
+            value={setting.schedule}
             // nothing to turn on while the themes are off
-            disabled={!setting || setting.theme === 'off'}
+            disabled={setting.theme === 'off'}
             onChange={(e) => {
               const next = SCHEDULES.find(
                 ({ schedule }) => schedule === e.currentTarget.value,
               );
-              if (setting && next)
-                save({ ...setting, schedule: next.schedule });
+              if (next) save({ ...setting, schedule: next.schedule });
             }}
           >
             {SCHEDULES.map(({ schedule, label }) => (
@@ -306,21 +295,18 @@ function Swatch({
   bg,
   accent,
   pressed,
-  disabled,
   onPick,
 }: {
   name: string;
   bg: string;
   accent: string;
   pressed: boolean;
-  disabled: boolean;
   onPick: () => void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
-      disabled={disabled}
       className={`flex h-10 cursor-pointer items-center gap-2.5 px-4 text-left text-sm focus-visible:-outline-offset-2 ${pressed ? 'bg-primary/10 font-semibold text-primary' : 'hover:bg-base-200'}`}
       onClick={onPick}
     >
@@ -333,34 +319,22 @@ function Swatch({
   );
 }
 
-function Switch({ label, setting }: SwitchRow) {
-  const value = useSetting(setting);
+function Switch({ label, setting, checked }: SwitchRow & { checked: boolean }) {
   return (
     <Toggle
       label={label}
-      checked={value}
+      checked={checked}
       onChange={(checked) => void setting.setValue(checked)}
     />
   );
 }
 
-function PermissionSwitch({ label, permission, hint }: PermissionRow) {
-  const [granted, setGranted] = useState<boolean>();
-
-  useEffect(() => {
-    const load = () =>
-      void browser.permissions
-        .contains({ permissions: [permission] })
-        .then(setGranted);
-    load();
-    browser.permissions.onAdded.addListener(load);
-    browser.permissions.onRemoved.addListener(load);
-    return () => {
-      browser.permissions.onAdded.removeListener(load);
-      browser.permissions.onRemoved.removeListener(load);
-    };
-  }, [permission]);
-
+function PermissionSwitch({
+  label,
+  permission,
+  hint,
+  granted,
+}: PermissionRow & { granted: boolean }) {
   return (
     <Toggle
       label={label}
@@ -382,14 +356,13 @@ function PermissionSwitch({ label, permission, hint }: PermissionRow) {
   );
 }
 
-// A switch's row; `checked` is undefined until it's known. 40px tall with the
-// line under it, like the sections down the side, so the rows line up with
-// them; a label too long for one line makes it taller. A `hint` shows
-// under the row, the section's width, while its info button is hovered or
-// focused, over the rows below, so it takes no room of its own. The label
-// names its switch outright: it would otherwise label the first control in
-// it, the info button, which hovering or clicking anywhere in the row would
-// then reach.
+// A switch's row, 40px tall with the line under it, like the sections down
+// the side, so the rows line up with them; a label too long for one line
+// makes it taller. A `hint` shows under the row, the section's width, while
+// its info button is hovered or focused, over the rows below, so it takes no
+// room of its own. The label names its switch outright: it would otherwise
+// label the first control in it, the info button, which hovering or clicking
+// anywhere in the row would then reach.
 function Toggle({
   label,
   hint,
@@ -398,10 +371,9 @@ function Toggle({
 }: {
   label: string;
   hint?: string;
-  checked: boolean | undefined;
+  checked: boolean;
   onChange: (checked: boolean, input: HTMLInputElement) => void;
 }) {
-  const loading = checked === undefined;
   const hintId = useId();
   const inputId = useId();
   return (
@@ -431,10 +403,7 @@ function Toggle({
           </>
         )}
       </span>
-      {/* hidden until it's known, then swapped for a fresh input: flipping
-          this one would play the toggle's slide every time the popup opens */}
       <input
-        key={loading ? 'loading' : 'loaded'}
         id={inputId}
         type="checkbox"
         role="switch"
@@ -442,9 +411,8 @@ function Toggle({
         // describes it
         aria-label={label}
         aria-describedby={hint ? hintId : undefined}
-        className={`toggle toggle-primary toggle-sm shrink-0 ${loading ? 'invisible' : ''}`}
-        checked={checked === true}
-        disabled={loading}
+        className="toggle toggle-primary toggle-sm shrink-0"
+        checked={checked}
         onChange={(e) => {
           onChange(e.currentTarget.checked, e.currentTarget);
         }}
