@@ -41,6 +41,7 @@ export const THEMES = [
   'tokyo',
   'oxocarbon',
   'poimandres',
+  'pink',
 ] as const;
 
 // each theme's value in storage, and its swatch's name in the popup
@@ -57,6 +58,7 @@ const THEME_NAMES = {
   tokyo: 'Tokyo Night',
   oxocarbon: 'Oxocarbon',
   poimandres: 'Poimandres',
+  pink: 'Olivia Pink',
 };
 type ThemeValue = keyof typeof THEME_NAMES;
 // when the theme is on, stored apart from it

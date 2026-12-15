@@ -75,7 +75,8 @@ let containers: Element[] = [];
 let early: Element[] = [];
 // stylesheet <link>s that failed to load, which never get a sheet
 const failed = new WeakSet<HTMLLinkElement>();
-let brand = '';
+// text colors whose role is known on this pass (flush): see roleOf
+let known = new Map<string, Role>();
 // Canvas's own background for every element tagged so far, to tell a state
 // color from the resting one. Each is tagged once (until forgotten):
 // afterwards its computed colors are ours, not Canvas's.
@@ -281,12 +282,7 @@ function flush(): void {
   queue = [];
   containers = [];
   if (!observer) return;
-  // Canvas also uses its brand color for link and heading text
-  brand ||= toRgb(
-    getComputedStyle(document.documentElement).getPropertyValue(
-      '--ic-brand-primary',
-    ),
-  );
+  known = knownColors();
   const elements = new Set<Element>();
   for (const root of roots) {
     // a root inside one already walked (the parser adds each element as it
@@ -322,6 +318,25 @@ function flush(): void {
   observer.takeRecords();
 }
 
+// Read on every pass, since the theme can change. Canvas also uses its brand
+// color for link and heading text.
+function knownColors(): Map<string, Role> {
+  const root = getComputedStyle(document.documentElement);
+  const roles = {
+    '--cpp-muted': 'muted',
+    '--cpp-text': 'text',
+    '--cpp-link': 'link',
+    '--ic-brand-primary': 'link',
+  } as const;
+  return new Map(
+    Object.entries(roles)
+      .map(
+        ([name, role]) => [toRgb(root.getPropertyValue(name)), role] as const,
+      )
+      .filter(([css]) => css),
+  );
+}
+
 function classify(el: Element): Tags {
   const style = getComputedStyle(el);
   // each read of a computed style builds its string again: read each once
@@ -340,8 +355,8 @@ function classify(el: Element): Tags {
     attrs['data-cpp-bg'] = 'tint';
     vars['--cpp-tint'] = backgroundColor;
   }
-  const fg = roleOf('fg', color, brand);
-  if (fg === 'lift' || fg === 'lift-mid') {
+  const fg = roleOf('fg', color, known);
+  if (fg === 'lift' || fg === 'lift-mid' || fg === 'lift-light') {
     if (onDarkenedBackdrop(el)) {
       attrs['data-cpp-fg'] = fg;
       vars['--cpp-fg'] = color;

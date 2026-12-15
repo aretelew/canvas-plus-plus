@@ -13,6 +13,7 @@ export const THEMES = [
   'tokyo',
   'oxocarbon',
   'poimandres',
+  'pink',
 ] as const;
 
 // The theme on the page.

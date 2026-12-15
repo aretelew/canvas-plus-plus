@@ -57,7 +57,9 @@ describe('roleOf', () => {
   });
 
   it("maps the school's link color in text to link", () => {
-    expect(roleOf('fg', 'rgb(0, 48, 113)', 'rgb(0, 48, 113)')).toBe('link');
+    expect(
+      roleOf('fg', 'rgb(0, 48, 113)', new Map([['rgb(0, 48, 113)', 'link']])),
+    ).toBe('link');
   });
 
   it.each([
@@ -77,13 +79,21 @@ describe('roleOf', () => {
   });
 
   it.each([
+    ['rgb(138, 180, 255)'], // light blue: reads on dark as it is
+    ['rgb(251, 238, 184)'], // the editor's Light Yellow
+    ['rgb(149, 165, 166)'], // the editor's Gray
+    ['rgb(236, 240, 241)'], // the editor's Light Gray
+  ])('marks light text %s for light themes', (css) => {
+    expect(roleOf('fg', css)).toBe('lift-light');
+  });
+
+  it.each([
     ['bg', 'rgb(0, 48, 113)'], // brand navy (nav, primary buttons)
     ['bg', 'rgb(0, 132, 0)'], // course card green
     ['bg', 'rgb(212, 30, 0)'], // course card red
     ['bg', 'rgb(39, 53, 64)'], // tooltip: already dark
     ['bg', 'rgba(0, 0, 0, 0)'], // transparent
     ['fg', 'rgb(255, 255, 255)'], // white text on dark/brand
-    ['fg', 'rgb(138, 180, 255)'], // light colored text already reads on dark
   ] as const)('leaves %s %s alone', (channel, css) => {
     expect(roleOf(channel, css)).toBeNull();
   });

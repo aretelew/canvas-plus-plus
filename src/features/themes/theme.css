@@ -28,8 +28,10 @@
      at most this much color, so the theme's text reads on them */
     --cpp-tint-l: 0.32;
     --cpp-tint-c: 0.07;
-    /* the least lightness colored text is lifted to */
+    /* the least lightness colored text is lifted to, and the most a light
+     theme lets it keep */
     --cpp-lift-l: 0.75;
+    --cpp-sink-l: 1;
   }
   /* Dark on a true black page, for OLED screens (black pixels are off). Cards
    and controls stay a step above black so they don't melt into the page;
@@ -180,6 +182,22 @@
     --cpp-link: #5de4c7;
     --cpp-nav: #303340;
   }
+  /* Light pink with black text, the one light theme. A blush page, with cards
+   and controls a step paler toward white, a deeper pink for the nav, a plum
+   grey for muted text and a raspberry for links. Text is pure black, as
+   teachers' darkest colors are measured against. */
+  html[data-cpp-theme='pink'] {
+    --cpp-bg: #ffe3ec;
+    --cpp-elevated: #fff2f6;
+    --cpp-control: #fffafc;
+    --cpp-control-hover: #ffe8f0;
+    --cpp-border: #f3c1d2;
+    --cpp-border-strong: #c98aa2;
+    --cpp-text: #000;
+    --cpp-muted: #57434c;
+    --cpp-link: #b0124f;
+    --cpp-nav: #f7a8c4;
+  }
   /* The themes with lighter surfaces, where colored text has to go further to
    read, even mid-toned text the darker themes leave alone, and teachers'
    highlights sit lighter to stand out. */
@@ -193,6 +211,26 @@
 
     & [data-cpp-fg='lift-mid'] {
       color: oklch(from var(--cpp-fg) max(l, var(--cpp-lift-l)) c h) !important;
+    }
+  }
+
+  /* The light themes, with dark text like Canvas's own.
+   - Teachers' highlights keep their color: the tint tokens are the color's own
+     lightness and chroma, the keywords of the relative color they go into.
+   - Colored and light grey text is lowered instead of lifted, to what reads at
+     4.5:1 on the page, since a tinted page is darker than Canvas's white.
+   - The active nav item is lit toward white: mixing in the dark text would bury
+     the link-colored icon on it. */
+  html:is([data-cpp-theme='pink']) {
+    color-scheme: light;
+    --cpp-lift-l: 0;
+    --cpp-sink-l: 0.5;
+    --cpp-tint-l: l;
+    --cpp-tint-c: c;
+    --cpp-nav-active: color-mix(in oklab, var(--cpp-nav), white 60%);
+
+    & :is([data-cpp-fg='lift-mid'], [data-cpp-fg='lift-light']) {
+      color: oklch(from var(--cpp-fg) min(l, var(--cpp-sink-l)) c h) !important;
     }
   }
 
@@ -378,9 +416,12 @@
     color: var(--cpp-link) !important;
   }
   /* colored text (course colors, status) keeps its hue, made light enough to
-   read on dark; recolor.ts stores the original in --cpp-fg */
+   read on dark, or dark enough on a light theme; recolor.ts stores the
+   original in --cpp-fg */
   html[data-cpp-theme] [data-cpp-fg='lift'] {
-    color: oklch(from var(--cpp-fg) max(l, var(--cpp-lift-l)) c h) !important;
+    color: oklch(
+      from var(--cpp-fg) clamp(var(--cpp-lift-l), l, var(--cpp-sink-l)) c h
+    ) !important;
   }
   html[data-cpp-theme] [data-cpp-border='hidden'] {
     border-color: transparent !important;

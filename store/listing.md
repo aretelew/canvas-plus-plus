@@ -17,7 +17,7 @@ canvas++ makes Canvas easier on the eyes and adds the things students keep wishi
 
 THEMES THAT STAY READABLE
 • Dark mode made for Canvas, with no white flash between pages. Tables, menus, popups and the editor go dark too, and every theme is checked against real Canvas pages so text stays readable against its background.
-• True black for OLED screens, plus Ember, Nord, Rosé Pine, Dracula, Everforest, Deep Sea, Tokyo Night, Oxocarbon and Poimandres.
+• True black for OLED screens, plus Ember, Nord, Rosé Pine, Dracula, Everforest, Deep Sea, Tokyo Night, Oxocarbon, Poimandres and a light Olivia Pink.
 • Turn a theme on always, with your computer's dark mode, or from sunset to sunrise.
 
 GRADES

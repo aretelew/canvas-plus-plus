@@ -3,10 +3,11 @@
 // Classifying a computed color into one of those roles lets the theme recolor
 // any Canvas UI (legacy or InstUI, whose class names don't say which color
 // they use) while leaving meaningful colors (course colors, status red and
-// green, brand) alone: anything saturated has no role, except dark saturated
-// text, which keeps its hue but is lifted to stay readable on dark surfaces.
+// green, brand) alone: anything saturated has no role, except saturated text,
+// which keeps its hue but is lifted to stay readable on dark surfaces.
 // Mid-toned saturated text reads on the darkest themes as it is, so only a theme
-// with lighter surfaces lifts that too.
+// with lighter surfaces lifts that too. Light text, saturated or grey, reads on
+// every dark theme; only a light theme acts on it, darkening it for its page.
 
 // For backgrounds the color only says "light neutral" ('surface'); whether it
 // becomes page, card or control color depends on the element (recolor.ts).
@@ -17,6 +18,7 @@ export type Role =
   | 'link'
   | 'lift'
   | 'lift-mid'
+  | 'lift-light'
   | 'border'
   | 'border-strong'
   | 'hidden'
@@ -85,16 +87,21 @@ const isNeutral = ({ r, g, b }: Rgba) =>
 
 /**
  * The role a computed color plays, or null to leave it alone.
- * `brand` is the school's brand color, which Canvas also uses for link text.
+ * `known` maps text colors whose role is known up front: the school's brand
+ * color, which Canvas also uses for links, and the theme's own text, muted and
+ * link colors, which Canvas's text takes through its variables. Read as what
+ * they stand for, the theme's colors follow a switch to another theme instead
+ * of being kept as the colors they were.
  */
 export function roleOf(
   channel: Channel,
   css: string,
-  brand?: string,
+  known: ReadonlyMap<string, Role> = new Map(),
 ): Role | null {
-  if (channel === 'fg' && brand && css === brand) {
+  const role = channel === 'fg' ? known.get(css) : undefined;
+  if (role) {
     const color = parse(css);
-    return color && color.a >= 0.5 ? 'link' : null;
+    return color && color.a >= 0.5 ? role : null;
   }
   return neutralRoles[channel](css);
 }
@@ -112,14 +119,21 @@ function neutralRole(channel: Channel, css: string): Role | null {
   const l = luminance(color);
   if (!isNeutral(color)) {
     if (channel !== 'fg') return null;
-    return l < 0.2 ? 'lift' : l < 0.45 ? 'lift-mid' : null;
+    return l < 0.2 ? 'lift' : l < 0.45 ? 'lift-mid' : 'lift-light';
   }
 
   switch (channel) {
     case 'bg':
       return l >= 0.7 ? 'surface' : null;
     case 'fg':
-      return l < 0.06 ? 'text' : l < 0.35 ? 'muted' : null;
+      // light greys read on dark as they are, so only a light theme darkens
+      // them; white stays white (text on photos and colored buttons)
+      if (l >= LIGHT_GREY_BELOW) return null;
+      return band(l, [
+        [0.35, 'lift-light'],
+        [0.06, 'muted'],
+        [0, 'text'],
+      ]);
     case 'border':
       // black is Canvas's strongest mark (selected radio, focus); on dark the
       // strongest mark is light
@@ -132,6 +146,9 @@ function neutralRole(channel: Channel, css: string): Role | null {
       ]);
   }
 }
+
+// Canvas's lightest greys (#ecf0f1) and below; white and near-white aren't
+const LIGHT_GREY_BELOW = 0.9;
 
 // #262626 and darker; Canvas's dark text greys (#273540, ...) stay out
 const NEAR_BLACK = 0.025;

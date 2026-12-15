@@ -174,6 +174,12 @@ export const themes: {
     bg: '#1b1e28',
     accent: '#5de4c7',
   },
+  {
+    theme: 'pink',
+    name: 'Olivia Pink',
+    bg: '#ffe3ec',
+    accent: '#b0124f',
+  },
 ];
 
 const rows = sections.flatMap((section) => section.rows);

@@ -72,6 +72,7 @@ const navPage = (
       </li>
     </ul>
   </header>
+  <p id="tagged" style="color: #2d3b45">Canvas's text grey</p>
 </body>`;
 
 const computed = (page: Page, selector: string, property: string) =>
@@ -94,7 +95,8 @@ for (const [school, colors] of Object.entries(SCHOOLS)) {
         'data-cpp-theme',
         theme,
       );
-      await expect(page.locator('#count')).toHaveAttribute('data-cpp-fg');
+      // tagged once the theme has gone over the page, on every theme
+      await expect(page.locator('#tagged')).toHaveAttribute('data-cpp-fg');
 
       const nav = await tokenColor(page, '--cpp-nav');
       const text = await tokenColor(page, '--cpp-text');
