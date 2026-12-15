@@ -164,7 +164,10 @@ test('it lists the courses and groups in place of their buttons', async ({
   await expect(
     courses(p).getByRole('link', { name: 'Robots' }),
   ).toHaveAttribute('title', 'Intro to Robotics');
-  await expect(courses(p).locator('.cpp-nav-dot').first()).toHaveCSS(
+  await expect(
+    courses(p).getByRole('link', { name: /CSDS 338/ }),
+  ).toHaveAttribute('title', /· 1 late$/);
+  await expect(courses(p).locator('.cpp-nav-mark').first()).toHaveCSS(
     'background-color',
     'rgb(29, 158, 117)',
   );
@@ -176,6 +179,33 @@ test('it lists the courses and groups in place of their buttons', async ({
   await expect(nav(p).locator('#global_nav_dashboard_link')).toBeVisible();
   expect((await nav(p).boundingBox())?.width).toBe(184);
   expect((await p.locator('.ic-Layout-wrapper').boundingBox())?.x).toBe(184);
+});
+
+test("the school's logo goes with the sidebar, and comes back without it", async ({
+  page: p,
+  setCourseNav,
+}) => {
+  await serve(
+    p,
+    '/',
+    canvas('context-user_1', '<main>Dashboard</main>').replace(
+      '<ul id="menu">',
+      `<div class="ic-app-header__logomark-container" style="height: 85px">
+        <a href="/" class="ic-app-header__logomark">School</a>
+      </div>
+      <ul id="menu">`,
+    ),
+  );
+  await p.goto(`${ORIGIN}/`);
+  const logo = p.locator('.ic-app-header__logomark');
+  await expect(logo).toBeVisible();
+
+  await setCourseNav(true);
+  await expect(courses(p)).toBeVisible();
+  await expect(logo).toBeHidden();
+
+  await setCourseNav(false);
+  await expect(logo).toBeVisible();
 });
 
 test("the courses come in the dashboard's order", async ({
@@ -202,6 +232,11 @@ test("a course's own menu stays, and its row is marked", async ({
   await p.goto(`${ORIGIN}/courses/1/modules`);
 
   await expect(courses(p).locator('.cpp-nav-here')).toHaveText(/CSDS 338/);
+  // tinted with the course's color, #1d9e75
+  await expect(courses(p).locator('.cpp-nav-here')).toHaveCSS(
+    'background-color',
+    /^color\(srgb 0\.11\d* 0\.6\d* 0\.4\d* \/ 0\.24\)$/,
+  );
   await expect(p.locator('#left-side')).toBeVisible();
 });
 
@@ -234,7 +269,7 @@ test('it lists the last pages, and marks the one that is open', async ({
     'CSDS 338',
     'Lab team 4',
   ]);
-  await expect(recent.locator('.cpp-nav-dot').first()).toHaveCSS(
+  await expect(recent.locator('.cpp-nav-mark').first()).toHaveCSS(
     'background-color',
     'rgb(29, 158, 117)',
   );
@@ -284,7 +319,7 @@ test('a page opened here is listed from the next page on', async ({
     'CSDS 338',
     'CSDS 338',
   ]);
-  await expect(recent.locator('.cpp-nav-dot').nth(1)).toHaveCSS(
+  await expect(recent.locator('.cpp-nav-mark').nth(1)).toHaveCSS(
     'background-color',
     'rgb(29, 158, 117)',
   );
@@ -552,7 +587,7 @@ test('the width it was dragged to stays with a theme on', async ({
   await setTheme('off');
 });
 
-test('collapsed, it keeps a dot and number for each course', async ({
+test('collapsed, it keeps a bar and number for each course', async ({
   page: p,
   setCourseNav,
 }) => {

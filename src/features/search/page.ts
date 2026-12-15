@@ -35,6 +35,16 @@ export async function syncSearch(): Promise<void> {
   let fetched: Promise<Entry[] | undefined> | undefined;
   let button: HTMLElement | undefined;
 
+  // What's listed, asked for once a page. Asking can fail in more ways than
+  // Canvas not answering, as in a tab left open across an update. The box is
+  // then left with what it has, never "Loading…", and it's asked for again
+  // the next time.
+  const fetchOnce = (who: string) =>
+    (fetched ??= fetchEntries(who).catch(() => {
+      fetched = undefined;
+      return undefined;
+    }));
+
   const open = () => {
     box ??= createSearchBox();
     const opened = box;
@@ -49,7 +59,7 @@ export async function syncSearch(): Promise<void> {
     const saved = savedEntries.read(who, Date.now());
     opened.open(listing(saved?.value ?? CANVAS_PAGES, !saved));
     if (saved?.fresh) return;
-    void (fetched ??= fetchEntries(who)).then((entries) => {
+    void fetchOnce(who).then((entries) => {
       opened.update(listing(entries ?? saved?.value ?? CANVAS_PAGES, false));
     });
   };
@@ -59,7 +69,7 @@ export async function syncSearch(): Promise<void> {
     // signed out
     if (!who) return;
     recordVisit(who, visitOf(new URL(location.href)), Date.now());
-    if (!savedEntries.read(who, Date.now())) fetched ??= fetchEntries(who);
+    if (!savedEntries.read(who, Date.now())) void fetchOnce(who);
   };
 
   const onKey = (event: KeyboardEvent) => {

@@ -34,7 +34,7 @@ DUE DATES
 GETTING AROUND
 • Search: press ⌘K on a Mac, or Ctrl+K elsewhere, on any Canvas page to find a course, assignment, page or announcement, including what they say. Work that's late or due soon stands out.
 • Your courses and groups in the left sidebar, with what's due in each and the pages you opened last.
-• A cleaner To Do list, and switches to hide the school logo, the footer and the SensusAccess button.
+• A cleaner To Do list, and switches to hide the footer and the SensusAccess button.
 
 Each feature has its own switch in the toolbar button. Search, the Grades page tools and time until due start on; everything else waits for you.
 

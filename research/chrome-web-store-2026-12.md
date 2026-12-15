@@ -1,6 +1,6 @@
 # Canvas extensions on the Chrome Web Store (December 2026)
 
-Every extension that came up for ten Web Store searches ("canvas", "canvas lms", "canvas grades", "canvas dark mode", "canvas student", "instructure", "canvas quiz", "canvas assignments", "canvas gpa", "canvas download") was collected on 2026-12-03, about 670 in all. The 321 about Canvas LMS were kept, and each listing was read in full. Recent reviews were also read for the 17 biggest. The full list with user counts is in [cws-canvas-extensions.csv](cws-canvas-extensions.csv). Each batch's detailed notes (every extension's features and every idea found) are in [chrome-web-store-2026-12-notes.md](chrome-web-store-2026-12-notes.md). Listings are the developers' own claims; none of the extensions were installed.
+Every extension that came up for ten Web Store searches ("canvas", "canvas lms", "canvas grades", "canvas dark mode", "canvas student", "instructure", "canvas quiz", "canvas assignments", "canvas gpa", "canvas download") was collected on 2026-12-03, about 670 in all. The 321 about Canvas LMS were kept, and each listing was read in full. Recent reviews were also read for the 17 biggest. The full list with user counts is in [cws-canvas-extensions.csv](cws-canvas-extensions.csv). Each batch's detailed notes (every extension's features and every idea found) are in [chrome-web-store-2026-12-notes.md](chrome-web-store-2026-12-notes.md). Listings are the developers' own claims; none of the extensions were installed. Edge Add-ons and Safari are covered in [edge-safari-2026-12.md](edge-safari-2026-12.md).
 
 ## The market
 
@@ -40,8 +40,8 @@ Each entry says who offers it, why it fits, and how canvas++ could do it better.
 
 ### 3. Small wins
 
-- **Scheduled dark mode** (set hours, or sunset to sunrise) next to System. BetterCampus, Canvas Refined, VibeStyle (872) and Best Student Canvas have this.
-- **Files in ⌘K search.** Super Canvas (982) is a fuzzy course-file search, and Canvas Refined and Modern Canvas search files too. canvas++'s search covers everything except files.
+- **Scheduled dark mode: done for sunset to sunrise.** BetterCampus, Canvas Refined, VibeStyle (872) and Best Student Canvas have this. canvas++ added a sunset-to-sunrise schedule next to System on 2026-12-03. Hours you pick yourself are the only part left, and only worth adding if someone asks.
+- **Files in ⌘K search that aren't in any module.** Super Canvas (982) is a fuzzy course-file search, and Canvas Refined and Modern Canvas search files too. canvas++'s search already finds files placed in a course's modules, but not files that live only in the course's Files area. Covering those takes one more request per course, and some courses hide Files from students.
 - **"Worth 12% of the grade"** beside items due, from the group weights the grade breakdown already reads. Canvas+, Kandue, Orbit, Crunch and Planner for Canvas have this, and it answers "what should I do first" without a ranking algorithm.
 - **Changed since your last visit:** due dates that moved (old date struck through), and new assignments and grades, found by comparing against what was stored last time. Canvas Harness, Canvas+, Soma and CampusPilot have this.
 - **Calendar sync without a server:** a "copy your Canvas calendar feed" button, using the feed Canvas already gives every user. Kandue and Study BFF do it this way, while others generate .ics files or run servers.
@@ -69,3 +69,16 @@ Each entry says who offers it, why it fits, and how canvas++ could do it better.
 - Say that dark mode keeps text readable, with a screenshot of a table and a popup. Those are the dark mode complaints.
 - Say that it works on your school's own Canvas address.
 - Say that canvas++ never touches quiz answers.
+
+## The Featured badge
+
+Chrome team members give the badge by hand. Google says they look at two things: whether an extension follows the store's [best practices](https://developer.chrome.com/docs/webstore/best-practices) ("an enjoyable and intuitive experience, using the latest platform APIs and respecting the privacy of end-users"), and whether its listing is "clear and helpful for users, with quality images and a detailed description" ([Google blog, April 2022](https://blog.google/products/chrome/find-great-extensions-new-chrome-web-store-badges/)). The badge can't be bought, and Google publishes no checklist that guarantees it ([discovery docs](https://developer.chrome.com/docs/webstore/discovery)). Ratings and user counts aren't listed as criteria: a Featured listing seen in December 2026 had 17 ratings and hadn't been updated since 2023.
+
+**How to ask.** The 2022 blog says to nominate through [One Stop Support](https://support.google.com/chrome_webstore/contact/one_stop_support), under "My item → I want to nominate my extension…". The current developer docs don't mention this route, and fetching the page without signing in didn't show the menu, so check it while signed in to the developer account. Search snippets also mention a trial with three conditions: it's an extension, you own it, and its core features work without another account or payment. canvas++ meets all three.
+
+**Where canvas++ stands (checked 2026-12-09):**
+
+- Meets it: Manifest V3. Only `storage`, `scripting`, `activeTab` and `alarms` are required; `notifications` and host access are optional. No remote code, no account and no data collection, and [PRIVACY.md](../PRIVACY.md) matches the Privacy tab text in [store/listing.md](../store/listing.md). End-to-end tests in Playwright. Its only WebSocket is the dev-server reload, which runs in the background script and only under `wxt` serve, so it never keeps Canvas pages out of the back/forward cache.
+- Meets it: the listing. Five 1280×800 screenshots, a 440×280 promo tile, a 1400×560 marquee and a detailed description.
+- Missing: a listing video. The best-practices page suggests "screenshots and a video".
+- Unknown: whether the publisher is verified in the developer dashboard. That isn't needed for Featured, but it's half of the Established Publisher badge, which is automatic once the account is verified and has had a few months with no policy violations.

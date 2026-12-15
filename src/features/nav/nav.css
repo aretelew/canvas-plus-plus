@@ -37,11 +37,17 @@
       }
     }
 
-    /* A band across the top of the sidebar to type in, as it looks, in the
-       nav's colors, with a line under it. */
+    /* First in the sidebar, in the logo's place: a rounded field to type in,
+       as it looks, in the nav's colors. */
     #menu > .cpp-search-entry {
       display: block;
       order: 0;
+    }
+
+    /* The school's logo goes with the sidebar. Its link went to the
+       dashboard, as the Dashboard button does. */
+    .ic-app-header__logomark-container {
+      display: none;
     }
 
     .cpp-search-button {
@@ -49,21 +55,15 @@
       align-items: center;
       gap: 8px;
       box-sizing: border-box;
-      width: 100%;
-      margin: 0;
-      /* its icon in line with the buttons' below */
-      padding: 15px 12px;
+      width: calc(100% - 20px);
+      margin: 12px 10px 8px;
+      /* its icon in line with the rows' below */
+      padding: 8px;
       border: 0;
-      border-bottom: 1px solid
-        color-mix(
-          in srgb,
-          var(--ic-brand-global-nav-menu-item__text-color) 20%,
-          transparent
-        );
-      border-radius: 0;
+      border-radius: 8px;
       background-color: color-mix(
         in srgb,
-        var(--ic-brand-global-nav-menu-item__text-color) 8%,
+        var(--ic-brand-global-nav-menu-item__text-color) 9%,
         transparent
       );
       color: var(--ic-brand-global-nav-menu-item__text-color);
@@ -117,43 +117,72 @@
 
     .cpp-search-key {
       flex: none;
+      padding: 0 5px;
+      border: 1px solid
+        color-mix(
+          in srgb,
+          var(--ic-brand-global-nav-menu-item__text-color) 25%,
+          transparent
+        );
+      border-radius: 4px;
       font-size: 0.75rem;
       opacity: 0.7;
     }
 
     .cpp-nav-heading {
       display: block;
-      padding: 12px 14px 4px;
+      padding: 16px 18px 6px;
       font-size: 0.75rem;
       opacity: 0.75;
     }
 
-    .cpp-nav-row {
+    /* Each row a rounded pill, inset from the sides. */
+    :is(.cpp-nav-row, .cpp-nav-page) {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 5px 14px;
+      gap: 10px;
+      margin: 0 8px;
+      padding: 6px 10px;
+      border-radius: 7px;
     }
 
-    .cpp-nav-here {
-      background-color: color-mix(in srgb, currentColor 18%, transparent);
+    /* Tinted with its course's color (--cpp-nav-color, set on the row). */
+    .cpp-nav .cpp-nav-here {
+      background-color: color-mix(
+        in srgb,
+        var(--cpp-nav-color, currentColor) 24%,
+        transparent
+      );
+
+      &:hover {
+        background-color: color-mix(
+          in srgb,
+          var(--cpp-nav-color, currentColor) 34%,
+          transparent
+        );
+      }
     }
 
-    .cpp-nav-dot {
+    .cpp-nav-row.cpp-nav-here {
+      font-weight: 700;
+    }
+
+    /* A short bar in the course's color. */
+    .cpp-nav-mark {
       flex: none;
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
+      width: 3px;
+      height: 16px;
+      border-radius: 2px;
       /* a course's color can be the nav's */
-      box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
     }
 
     /* A course with no color. Drawn on ::before because a theme's recolor pass
        takes a small light element for a background and darkens it. */
-    .cpp-nav-dot:not([style])::before {
+    .cpp-nav-mark:not([style])::before {
       display: block;
       height: 100%;
-      border-radius: 50%;
+      border-radius: 2px;
       background-color: currentColor;
       content: '';
     }
@@ -166,28 +195,18 @@
       text-overflow: ellipsis;
     }
 
-    .cpp-nav-page {
-      display: flex;
-      gap: 8px;
-      padding: 4px 14px;
-
-      /* level with the page's name */
-      & .cpp-nav-dot {
-        margin-top: 5px;
-      }
-
-      & .cpp-nav-name {
-        display: block;
-      }
-    }
-
+    /* A page on one line: its name, then where it is, which gives way first. */
     .cpp-nav-text {
+      display: flex;
       flex: 1;
+      align-items: baseline;
+      gap: 8px;
       min-width: 0;
     }
 
     .cpp-nav-where {
-      display: block;
+      flex: 0 1 auto;
+      max-width: 50%;
       overflow: hidden;
       font-size: 0.75rem;
       white-space: nowrap;
@@ -199,16 +218,38 @@
       display: none;
     }
 
+    /* What's due soon, quietly. */
     .cpp-nav-count {
       flex: none;
       font-size: 0.75rem;
+      opacity: 0.75;
     }
 
-    /* Mixed with the nav's text, so it reads on a dark nav and a light one. A
-       theme sets the color of all text in the nav. */
+    /* What's late stands out: a count in white on red, which reads on a dark
+       nav and a light one alike. A theme sets the color of all text in the
+       nav. */
     .cpp-nav-late {
-      color: color-mix(in srgb, #ff4d4d 80%, currentColor) !important;
+      box-sizing: border-box;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 9px;
+      background-color: #d13438;
+      color: #fff !important;
       font-weight: 700;
+      line-height: 18px;
+      text-align: center;
+      opacity: 1;
+    }
+
+    /* for screen readers; the count's red says it */
+    .cpp-nav-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
 
     /* Canvas's active button is white, to join the page, but as a row this wide
@@ -374,8 +415,10 @@
       #menu .ic-app-header__menu-list-link {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 5px 12px;
+        gap: 10px;
+        margin: 0 8px;
+        padding: 6px 10px;
+        border-radius: 7px;
         text-align: left;
       }
 
@@ -452,7 +495,9 @@
         & .ic-app-header__menu-list-link {
           justify-content: center;
           height: 48px;
+          margin: 0;
           padding: 0;
+          border-radius: 0;
         }
 
         /* for screen readers; the icons say what they are */
@@ -553,8 +598,15 @@
       .cpp-nav-row {
         flex-direction: column;
         gap: 3px;
+        margin: 0 4px;
         padding: 6px 2px;
         font-size: 0.6875rem;
+      }
+
+      /* across, over the number */
+      .cpp-nav-mark {
+        width: 16px;
+        height: 3px;
       }
 
       .cpp-nav-short {

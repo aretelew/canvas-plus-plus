@@ -12,8 +12,6 @@ import { syncGradeBreakdown } from '@/features/grades/sidebar';
 import '@/features/grades/sidebar.css';
 import { tidyGradesTable } from '@/features/grades/storage';
 import '@/features/grades/table.css';
-import '@/features/logo/logo.css';
-import { hideLogo } from '@/features/logo/storage';
 import '@/features/sensus/sensus.css';
 import { syncCourseNav } from '@/features/nav/page';
 import '@/features/nav/nav.css';
@@ -45,7 +43,6 @@ export default defineContentScript({
     if (world.cppStarted) return;
     world.cppStarted = true;
     void syncThemeToPage();
-    void syncPageFlag(hideLogo, 'hide-logo');
     void syncPageFlag(hideFooter, 'hide-footer');
     void syncPageFlag(hideSensus, 'hide-sensus');
     void syncPageFlag(tidyGradesTable, 'tidy-grades');

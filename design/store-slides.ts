@@ -155,22 +155,11 @@ export function slides({ looks, regions, search, popups }: Shots): Image[] {
   const popup = (shot: Buffer, width: number, left: number, top: number) =>
     float(`<img src="${src(shot)}" style="width: ${px(width)}">`, left, top);
 
-  // the cards alone, at `scale`, for the promo images
-  const tilted = (theme: Theme, left: number, top: number, scale: number) => {
-    const last = regions.cards.at(-1) ?? first;
-    return `<div class="tilted" style="left: ${px(left)}; top: ${px(top)}">
-      ${crop(
-        theme,
-        {
-          x: first.x,
-          y: first.y,
-          width: last.x + last.width - first.x,
-          height: last.y + last.height - first.y,
-        },
-        scale,
-      )}
+  // the whole dashboard at `scale`, sidebars and all, for the promo images
+  const tilted = (theme: Theme, left: number, top: number, scale: number) =>
+    `<div class="tilted" style="left: ${px(left)}; top: ${px(top)}">
+      ${crop(theme, { x: 0, y: 0, ...VIEWPORT }, scale)}
     </div>`;
-  };
 
   // a screenshot wearing a theme, with its copy on one side
   const themed = (
@@ -268,7 +257,7 @@ export function slides({ looks, regions, search, popups }: Shots): Image[] {
       ...TILE,
       html: `${stylesheet(TILE, BRANDED)}
         <div class="backdrop"></div>
-        ${tilted('dark', 176, 118, 0.4)}
+        ${tilted('dark', 168, 128, 0.3)}
         <div class="mark" style="left: 36px; top: 94px; width: 96px; height: 93px">${MARK}</div>`,
     },
     {
@@ -276,7 +265,7 @@ export function slides({ looks, regions, search, popups }: Shots): Image[] {
       ...MARQUEE,
       html: `${stylesheet(MARQUEE, BRANDED)}
         <div class="backdrop"></div>
-        ${tilted('dark', 470, 210, 0.92)}
+        ${tilted('dark', 455, 232, 0.7)}
         <div class="mark" style="left: 128px; top: 186px; width: 194px; height: 188px">${MARK}</div>`,
     },
   ];

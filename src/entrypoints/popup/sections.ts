@@ -7,7 +7,6 @@ import {
   gradeBreakdown,
   tidyGradesTable,
 } from '@/features/grades/storage';
-import { hideLogo } from '@/features/logo/storage';
 import { courseNav } from '@/features/nav/storage';
 import { quizAnswers } from '@/features/quizzes/storage';
 import { PERMISSION } from '@/features/reminders/storage';
@@ -61,7 +60,6 @@ export const sections: Section[] = [
     icon: 'navigation',
     rows: [
       row('Courses in left sidebar', courseNav),
-      row('Hide school logo', hideLogo),
       row('Tidy To Do list', tidySidebar),
       row(`Search with ${SHORTCUT}`, quickSearch),
     ],

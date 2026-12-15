@@ -37,8 +37,17 @@ export function savedForUser<T>(
         return undefined;
       }
     },
+    // Saving is only a head start for the next page. It's skipped in a tab
+    // opened before the extension was updated or reloaded: the script left
+    // there can't reach the extension any more, so it can't tell its version.
     write(who, value, now) {
-      const saved: Saved<T> = { who, version: version(), at: now, value };
+      let current: string;
+      try {
+        current = version();
+      } catch {
+        return;
+      }
+      const saved: Saved<T> = { who, version: current, at: now, value };
       writeMirror(key, JSON.stringify(saved));
     },
     clear() {

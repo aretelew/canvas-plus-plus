@@ -162,7 +162,8 @@ function recentItem({ href, name, where, color }: NavPage): HTMLElement {
   place.className = 'cpp-nav-where';
   place.textContent = where ?? '';
   text.append(page, place);
-  link.append(dot(color), text);
+  tint(link, color);
+  link.append(mark(color), text);
   item.append(link);
   return item;
 }
@@ -172,8 +173,11 @@ function rowItem(row: Row, here: boolean): HTMLElement {
   const link = document.createElement('a');
   link.className = here ? 'cpp-nav-row cpp-nav-here' : 'cpp-nav-row';
   link.href = row.href;
-  link.title = row.title ?? row.label;
-  link.append(dot(row.color));
+  const late = row.course?.late ?? 0;
+  const title = row.title ?? row.label;
+  link.title = late > 0 ? `${title} · ${String(late)} late` : title;
+  tint(link, row.color);
+  link.append(mark(row.color));
   const name = document.createElement('span');
   name.className = 'cpp-nav-name';
   name.textContent = row.label;
@@ -190,20 +194,34 @@ function rowItem(row: Row, here: boolean): HTMLElement {
   return item;
 }
 
-function dot(color: string | undefined): HTMLElement {
-  const mark = document.createElement('span');
-  mark.className = 'cpp-nav-dot';
-  mark.setAttribute('aria-hidden', 'true');
-  if (color) mark.style.backgroundColor = color;
-  return mark;
+// A bar in the course's color.
+function mark(color: string | undefined): HTMLElement {
+  const bar = document.createElement('span');
+  bar.className = 'cpp-nav-mark';
+  bar.setAttribute('aria-hidden', 'true');
+  if (color) bar.style.backgroundColor = color;
+  return bar;
 }
 
-// One signal a row: what's late, or else what's due soon.
+// The course's color for nav.css to tint the row with when it's the one open.
+function tint(link: HTMLElement, color: string | undefined): void {
+  if (color) link.style.setProperty('--cpp-nav-color', color);
+}
+
+// One signal a row: how much is late, as a red count, or else what's due soon.
 function countOf({ soon, late }: NavCourse): HTMLElement | undefined {
   if (late === 0 && soon === 0) return undefined;
   const count = document.createElement('span');
-  count.className = late > 0 ? 'cpp-nav-count cpp-nav-late' : 'cpp-nav-count';
-  count.textContent = late > 0 ? `${String(late)} late` : `${String(soon)} due`;
-  if (late === 0) count.title = `${String(soon)} due this week`;
+  if (late === 0) {
+    count.className = 'cpp-nav-count';
+    count.textContent = `${String(soon)} due`;
+    count.title = `${String(soon)} due this week`;
+    return count;
+  }
+  count.className = 'cpp-nav-count cpp-nav-late';
+  const words = document.createElement('span');
+  words.className = 'cpp-nav-hidden';
+  words.textContent = ' late';
+  count.append(String(late), words);
   return count;
 }

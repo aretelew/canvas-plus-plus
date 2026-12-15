@@ -72,7 +72,6 @@ export const test = base.extend<
     setTheme: (theme: ThemeValue, schedule?: Schedule) => Promise<void>;
     setCardGrades: (on: boolean) => Promise<void>;
     setCardAssignments: (on: boolean) => Promise<void>;
-    setHideLogo: (on: boolean) => Promise<void>;
     setHideFooter: (on: boolean) => Promise<void>;
     setHideSensus: (on: boolean) => Promise<void>;
     setTimeUntilDue: (on: boolean) => Promise<void>;
@@ -143,12 +142,6 @@ export const test = base.extend<
         'cardAssignments',
         on,
       ),
-    );
-  },
-
-  setHideLogo: async ({ context }, use) => {
-    await use((on) =>
-      setSwitch(context, 'Navigation', 'Hide school logo', 'hideLogo', on),
     );
   },
 

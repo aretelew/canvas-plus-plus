@@ -37,6 +37,17 @@ describe('savedForUser', () => {
     expect(saved.read('A Student', 0)).toBeUndefined();
   });
 
+  it("saves nothing, and doesn't throw, in a tab left open across an update", () => {
+    // what's left of the old version can't reach the extension
+    getManifest.mockImplementation(() => {
+      throw new Error('Extension context invalidated.');
+    });
+    expect(() => {
+      saved.write('A Student', ['a'], 0);
+    }).not.toThrow();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
   it('is nothing when an older version saved it without its version', () => {
     localStorage.setItem(
       KEY,
